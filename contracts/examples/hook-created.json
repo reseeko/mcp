@@ -1,0 +1,8 @@
+{
+    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "url": "https://callback.example/verification",
+    "filter_status": "all",
+    "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "secret_version": 1,
+    "created_at": "2026-11-08 00:00:00"
+}

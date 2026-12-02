@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.reseeko/mcp",
+  "description": "Submit claims, read API gates, and retrieve historical verdict records.",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@reseeko/mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "RESEEKO_API_KEY",
+          "description": "API key from Settings → API & Zapier.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "RESEEKO_BASE_URL",
+          "description": "HTTPS API origin; loopback HTTP is supported for local tests.",
+          "isRequired": false,
+          "default": "https://reseeko.com"
+        }
+      ]
+    }
+  ]
+}

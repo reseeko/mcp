@@ -1,0 +1,22 @@
+{
+    "v": 1,
+    "record_id": "01JC0000000000000000000001",
+    "issuer": "reseeko.com",
+    "kid": "fixture-ed25519-1",
+    "claim_id": "01JC0000000000000000000002",
+    "source_event_id": "01JC0000000000000000000003",
+    "tenant_ref": "0123456789abcdef",
+    "action_type": "payment",
+    "connector": "stripe",
+    "verdict": "verified",
+    "reason_code": null,
+    "check_count": 1,
+    "observed_at": "2026-11-16T00:00:00Z",
+    "claim_received_at": "2026-11-16T00:00:00Z",
+    "policy": {
+        "settle_window_minutes": 60,
+        "min_checks_before_contradiction": 3
+    },
+    "supersedes": null,
+    "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@reseeko/mcp",
+  "version": "0.1.0",
+  "description": "Reseeko claim verification and verdict records over stdio",
+  "type": "module",
+  "bin": {
+    "reseeko-mcp": "dist/cli.js"
+  },
+  "mcpName": "io.github.reseeko/mcp",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "server.json",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/build-schemas.js",
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reseeko/mcp.git"
+  },
+  "homepage": "https://reseeko.com/docs#mcp"
+}

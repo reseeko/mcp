@@ -1,0 +1,78 @@
+# @reseeko/mcp
+
+Published: `@reseeko/mcp@0.1.0` is on npm (https://www.npmjs.com/package/@reseeko/mcp) and listed in the MCP Registry as `io.github.reseeko/mcp` (2026-11-28). Customer-facing setup lives at https://reseeko.com/docs#mcp.
+
+Reseeko exposes the same REST API gate through four stdio tools:
+
+- `verify_claim`: submit one claim with a literal idempotency key. Acceptance is not verification; this response has no gate.
+- `get_verdict`: read the current API gate without interpreting the verification status locally.
+- `wait_for_verdict`: poll immediately, then at least five seconds apart, within a bounded, cancellable wait. Default 120 seconds; maximum 600 seconds. Pending budget exhaustion is not a tool error.
+- `get_verdict_record`: retrieve the public historical envelope. This is not a current gate, and the MCP package performs no local cryptographic verification. Its text provides the independent PHP verifier invocation.
+
+Only `state == "verified"` authorizes treating the action as done. Any other state, an absent gate, or an unparseable response means not done.
+
+## Environment
+
+Node.js 22 or newer is required.
+
+| Variable | Meaning |
+|---|---|
+| `RESEEKO_API_KEY` | Required, starts with `rsko_`, at most 256 bytes. This startup check is not authentication; the API establishes authentication. Obtain the key in Settings → API & Zapier. |
+| `RESEEKO_BASE_URL` | Defaults to `https://reseeko.com`. HTTPS origin only, except loopback HTTP (`127.0.0.1`, `localhost`, `[::1]`) for local testing. No URL credentials, path, query or fragment. |
+| `RESEEKO_HTTP_TIMEOUT_MS` | Per-request header-and-body timeout. Default 15000; positive integer up to 2147483647. |
+
+Public `/v/*` requests never carry the key. Both HTTP helpers request JSON. stdout is reserved for MCP; startup diagnostics go to stderr without credential values.
+
+## Client launch examples
+
+Claude Desktop `claude_desktop_config.json`, and Cursor `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "reseeko": {
+      "command": "npx",
+      "args": ["-y", "@reseeko/mcp"],
+      "env": {
+        "RESEEKO_API_KEY": "rsko_REPLACE_FROM_SETTINGS",
+        "RESEEKO_BASE_URL": "https://reseeko.com"
+      }
+    }
+  }
+}
+```
+
+Claude Code:
+
+```sh
+claude mcp add reseeko --env RESEEKO_API_KEY=rsko_REPLACE_FROM_SETTINGS -- npx -y @reseeko/mcp
+```
+
+Replace the placeholder locally; do not commit keys. Structurally tested fixtures are in `examples/`; these checks do not claim that the three desktop clients were launched.
+
+**Client timeouts must exceed the requested wait budget.** SDK integration callers use both `timeout` and `maxTotalTimeout` equal to `(max_wait_seconds + 5) * 1000` milliseconds. Do not rely on progress notifications resetting client timeouts. Supply `_meta.progressToken` to receive progress. Cancellation aborts fetch/body reads or sleeps, with no subsequent result or progress. The tested SDK 1.32.2 negotiated protocol 2025-11-25; no newer protocol conformance is claimed.
+
+## Deliberate submission subset
+
+`verify_claim` accepts only `action_type`, `title`, optional `connection_id`, required `idempotency_key`, and `expectations`. Keys are passed through without trimming or normalization; `drv1_` is reserved. Title is 1–200 characters and keys 1–128 characters.
+
+Payment/refund expectations require `currency` and nonnegative integer `amount_minor`. Optional fields are `provider_object_id`, `customer_ref`, and `charge`; only refunds accept `payment_intent`. The contract descriptions explain that `customer_ref` is ignored for refunds; `payment_intent` selects their list filter when charge is absent, and both associations constrain matching. Email requires `to` and `subject`, with optional `from` and `provider_message_id`.
+
+Legacy `expected`/`amount_cents` aliases, metadata fields, and unknown properties are deliberately excluded. Amounts are claim inputs, not attested output. The server adds no verdict logic or historical-to-current gate mapping.
+
+## Development and owner publication
+
+From the repository's `mcp/` directory:
+
+```sh
+npm ci
+npm test
+npm pack
+npm audit
+```
+
+`npm test` builds first, runs all source controls, packs the package, installs the actual archive in a fresh scratch directory, then initializes a real SDK stdio client, lists tools before calls, and exercises all four tools and wait-loop branches. It checks every raw stdout frame, outgoing headers, output-schema unions, progress and cancellation. The fake API uses canonical contract examples and contract-validated state variants; deliberately malformed responses exercise rejection. This is contract integration, not live Laravel end-to-end testing. Runtime schemas are bundled in `dist/`; the installed package has no source or contracts directory.
+
+The scratch installation is offline and uses the dependency cache populated by `npm ci`. No external API is contacted by tests; loopback HTTP is intentional. `npm test` refreshes pack metadata, scratch smoke and negotiated-protocol wire evidence under `evidence/`. To capture the complete test transcript, run `npm test > evidence/npm-test.log 2>&1` and check its exit status. Registry metadata is checked against the pinned schema and its recorded SHA-256; launch fixtures are structural tests, not live desktop-client tests.
+
+Version 0.1.0 was published on 2026-11-28 following this procedure. For each later version the owner verifies npm scope and registry namespace ownership, updates matching versions, reruns all gates, inspects `npm pack`, publishes with `npm publish --access public`, then runs `mcp-publisher login github`, `mcp-publisher validate`, and `mcp-publisher publish`. See `ops/mcp-publish.md` in the repository. Do not publish before those release prerequisites are complete.

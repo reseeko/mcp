@@ -1,0 +1,7 @@
+{
+    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "pending",
+    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "title": "Payment receipt",
+    "message": "This step reused a previous claim ID with DIFFERENT details. Change the step's title/fields or recreate the step. The original claim was kept."
+}

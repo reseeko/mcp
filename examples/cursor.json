@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "reseeko": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@reseeko/mcp"
+      ],
+      "env": {
+        "RESEEKO_API_KEY": "rsko_REPLACE_FROM_SETTINGS",
+        "RESEEKO_BASE_URL": "https://reseeko.com"
+      }
+    }
+  }
+}

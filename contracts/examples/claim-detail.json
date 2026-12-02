@@ -1,0 +1,21 @@
+{
+    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "pending",
+    "reason_code": null,
+    "title": "Payment receipt",
+    "action_type": "payment",
+    "received_at": "2026-11-08T00:00:00+00:00",
+    "deadline_at": "2026-11-09T00:00:00+00:00",
+    "resolved_at": null,
+    "check_count": 0,
+    "outcome_changed_later": false,
+    "gate": {
+        "state": "pending",
+        "reason": null,
+        "retry_after_seconds": 1800,
+        "deadline_at": "2026-11-09T00:00:00Z",
+        "verdict_record_id": null,
+        "verdict_record_url": null,
+        "outcome_changed_later": false
+    }
+}

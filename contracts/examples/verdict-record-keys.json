@@ -1,0 +1,19 @@
+{
+    "keys": [
+        {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "kid": "fixture-ed25519-1",
+            "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+            "use": "sig",
+            "alg": "EdDSA",
+            "reseeko": {
+                "state": "active",
+                "valid_from": "2026-11-16T00:00:00Z",
+                "valid_until": null,
+                "revoked_at": null,
+                "revocation_note": null
+            }
+        }
+    ]
+}

@@ -1,0 +1,12 @@
+{
+    "data": [
+        {
+            "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "label": "Sandbox",
+            "provider_key": "stripe",
+            "livemode": false,
+            "display_label": "Sandbox — TEST MODE"
+        }
+    ],
+    "next_cursor": null
+}

@@ -1,0 +1,9 @@
+{
+    "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+    "event_type": "verification.completed",
+    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "status": "verified",
+    "title": "Payment receipt",
+    "checked_at": "2026-11-08T00:05:00+00:00",
+    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV"
+}

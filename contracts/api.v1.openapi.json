@@ -1,0 +1,3349 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Reseeko API",
+        "version": "1",
+        "description": "Canonical hand-written contract. /v1/me and /v1/claims (create/show) are legacy aliases with identical semantics; list-only endpoints including /api/v1/events have no legacy alias. Use bearer authentication and Reseeko-Schema: 1. The current server tolerates an omitted schema header for compatibility but rejects unsupported values with 422. Idempotency identities are retained for 24 months. Public identity examples redact the owner address; all identifiers and signing material are synthetic. Inline examples are generated from contracts/examples using tools/contracts/check-examples.php --sync; CI checks exact canonical JSON bytes and never rewrites drift."
+    },
+    "servers": [
+        {
+            "url": "https://reseeko.com"
+        }
+    ],
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "paths": {
+        "/api/v1/me": {
+            "get": {
+                "operationId": "getIdentity",
+                "description": "Authenticated workspace identity. No credential values are returned.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Workspace identity; public example owner address is redacted.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Identity"
+                                },
+                                "example": {
+                                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "name": "Example workspace",
+                                    "email": "[redacted]"
+                                },
+                                "x-example-file": "examples/identity.json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/events": {
+            "get": {
+                "operationId": "listEvents",
+                "description": "Read-only resolved verification events, newest first by occurred_at then event_id descending. Each element is the seven-field webhook payload, including corrected events. Available in every tenant state. Empty tenants return an empty page, never a fabricated sample. Default limit 50. No legacy /v1/events alias.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "filter_status",
+                        "in": "query",
+                        "required": false,
+                        "description": "all includes every published outcome; problems_only includes contradicted exactly, matching webhook subscriptions.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "problems_only"
+                            ],
+                            "default": "all"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size; may change between pages.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Opaque authenticated cursor bound to tenant, surface and filters. Invalid or stale cursor returns 422; restart the search.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Resolved verification event page, or an empty data array.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Events"
+                                },
+                                "example": {
+                                    "data": [
+                                        {
+                                            "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+                                            "event_type": "verification.completed",
+                                            "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                            "status": "verified",
+                                            "title": "Payment receipt",
+                                            "checked_at": "2026-11-08T00:05:00+00:00",
+                                            "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV"
+                                        },
+                                        {
+                                            "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAX",
+                                            "event_type": "verification.corrected",
+                                            "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAY",
+                                            "status": "contradicted",
+                                            "title": "Refund receipt",
+                                            "checked_at": "2026-11-08T00:04:17+00:00",
+                                            "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAY"
+                                        }
+                                    ],
+                                    "next_cursor": null
+                                },
+                                "x-example-file": "examples/events.json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/connections": {
+            "get": {
+                "operationId": "listConnections",
+                "description": "Tenant-scoped connections excluding disconnected/replaced; ordered by label then id. Default limit 50. Gmail livemode is null.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "action_type",
+                        "in": "query",
+                        "required": false,
+                        "description": "Filters Stripe for payment/refund and Gmail for email_sent.",
+                        "schema": {
+                            "enum": [
+                                "payment",
+                                "refund",
+                                "email_sent"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size; may change between pages.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Opaque authenticated cursor bound to tenant, surface and filters. Invalid or stale cursor returns 422; restart the search.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Connection dropdown page.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Connections"
+                                },
+                                "example": {
+                                    "data": [
+                                        {
+                                            "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                            "label": "Sandbox",
+                                            "provider_key": "stripe",
+                                            "livemode": false,
+                                            "display_label": "Sandbox — TEST MODE"
+                                        }
+                                    ],
+                                    "next_cursor": null
+                                },
+                                "x-example-file": "examples/connections.json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims": {
+            "get": {
+                "operationId": "searchClaims",
+                "description": "Exactly one of verification_id or title_contains is required. Title search is literal, case-insensitive; newest received_at then id first. Default limit 20. Empty results are data:[] and next_cursor:null.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "verification_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Mutually exclusive with title_contains.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    },
+                    {
+                        "name": "title_contains",
+                        "in": "query",
+                        "required": false,
+                        "description": "Mutually exclusive with verification_id.",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "",
+                        "schema": {
+                            "enum": [
+                                "pending",
+                                "verified",
+                                "contradicted",
+                                "inconclusive",
+                                "verification_error",
+                                "accepted_paused",
+                                "accepted_over_limit"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size; may change between pages.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Opaque authenticated cursor bound to tenant, surface and filters. Invalid or stale cursor returns 422; restart the search.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Bounded claim page.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Claims"
+                                },
+                                "example": {
+                                    "data": [
+                                        {
+                                            "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                            "status": "pending",
+                                            "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                            "title": "Payment receipt",
+                                            "gate": {
+                                                "state": "pending",
+                                                "reason": null,
+                                                "retry_after_seconds": 1800,
+                                                "deadline_at": "2026-11-09T00:00:00Z",
+                                                "verdict_record_id": null,
+                                                "verdict_record_url": null,
+                                                "outcome_changed_later": false
+                                            }
+                                        }
+                                    ],
+                                    "next_cursor": null
+                                },
+                                "x-example-file": "examples/claims.json"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "submitClaim",
+                "description": "Explicit key wins, whether supplied in idempotency_key or the Idempotency-Key header. Header and body must be identical when both are supplied; disagreement is 422: Idempotency-Key header and idempotency_key body field disagree. Keys are literal, not trimmed. Absent key: server-derived identity uses idempotency_reference, otherwise a mapped upstream provider_object_id/provider_message_id as anchor; without an anchor the full normalized expectations fingerprint determines identity and 409 is unreachable. Retention of idempotency identities is 24 months. The drv1_ prefix is reserved. Same identity plus same details returns 200 replay; different details returns 409. Explicit comparison includes the full body (including the effective key); derived comparison excludes title, zap_meta and claimed_at. Existing explicit identities resolve replay/conflict before mutable-field validation.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Alternate explicit-key carrier only on this operation. Identical header/body values are accepted.",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "not": {
+                                "pattern": "^drv1_"
+                            },
+                            "description": "Literal explicit key; not trimmed or normalized. The drv1_ prefix is reserved."
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Laravel field errors. Reserved prefix: idempotency_key must not start with the reserved prefix drv1_. Empty supplied key: idempotency_key must be a non-empty string when provided. Header/body disagreement: Idempotency-Key header and idempotency_key body field disagree.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "message": "idempotency_key must not start with the reserved prefix drv1_.",
+                                    "errors": {
+                                        "idempotency_key": [
+                                            "idempotency_key must not start with the reserved prefix drv1_."
+                                        ]
+                                    }
+                                },
+                                "x-example-file": "examples/validation-error.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "New claim accepted.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimProjection"
+                                },
+                                "example": {
+                                    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "status": "pending",
+                                    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "title": "Payment receipt"
+                                },
+                                "x-example-file": "examples/claim-created.json"
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Stored but paused or over limit; status accepted_paused or accepted_over_limit.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimProjection"
+                                },
+                                "example": {
+                                    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "status": "accepted_paused",
+                                    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "title": "Payment receipt"
+                                },
+                                "x-example-file": "examples/claim-paused.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Same identity and details replay the original claim.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimProjection"
+                                },
+                                "example": {
+                                    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "status": "pending",
+                                    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "title": "Payment receipt"
+                                },
+                                "x-example-file": "examples/claim-created.json"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "This step reused a previous claim ID with DIFFERENT details. Change the step's title/fields or recreate the step. The original claim was kept.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimConflict"
+                                },
+                                "example": {
+                                    "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "status": "pending",
+                                    "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "title": "Payment receipt",
+                                    "message": "This step reused a previous claim ID with DIFFERENT details. Change the step's title/fields or recreate the step. The original claim was kept."
+                                },
+                                "x-example-file": "examples/claim-conflict.json"
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ClaimInput"
+                            },
+                            "example": {
+                                "action_type": "payment",
+                                "title": "Payment receipt",
+                                "expectations": {
+                                    "amount_minor": 100,
+                                    "currency": "USD",
+                                    "provider_object_id": "pi_example"
+                                },
+                                "idempotency_reference": "order-example"
+                            },
+                            "x-example-file": "examples/claim-input.json"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/claims/{id}": {
+            "get": {
+                "operationId": "getClaim",
+                "description": "Tenant-scoped richer detail projection; status is the verification state, not the admission projection.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "Verification identifier.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Current verification detail.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClaimDetail"
+                                },
+                                "example": {
+                                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "status": "pending",
+                                    "reason_code": null,
+                                    "title": "Payment receipt",
+                                    "action_type": "payment",
+                                    "received_at": "2026-11-08T00:00:00+00:00",
+                                    "deadline_at": "2026-11-09T00:00:00+00:00",
+                                    "resolved_at": null,
+                                    "check_count": 0,
+                                    "outcome_changed_later": false,
+                                    "gate": {
+                                        "state": "pending",
+                                        "reason": null,
+                                        "retry_after_seconds": 1800,
+                                        "deadline_at": "2026-11-09T00:00:00Z",
+                                        "verdict_record_id": null,
+                                        "verdict_record_url": null,
+                                        "outcome_changed_later": false
+                                    }
+                                },
+                                "x-example-file": "examples/claim-detail.json"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Missing or foreign claim.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MessageError"
+                                },
+                                "example": {
+                                    "message": "Not Found"
+                                },
+                                "x-example-file": "examples/message-error.json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/hooks": {
+            "post": {
+                "operationId": "subscribeHook",
+                "description": "Create a tenant-scoped subscription; at most 25. Duplicate callbacks return 409. HTTPS callback is validated against private addresses. One-time secret is returned only here. Decode the base64url secret to the 32-byte HMAC key. Subscription expires after one year.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Created; secret is shown once. The example secret is synthetic, not a credential.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "const": "no-store, private"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HookSubscription"
+                                },
+                                "example": {
+                                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                    "url": "https://callback.example/verification",
+                                    "filter_status": "all",
+                                    "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                                    "secret_version": 1,
+                                    "created_at": "2026-11-08 00:00:00"
+                                },
+                                "x-example-file": "examples/hook-created.json"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Tenant is read-only or suspended.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OperationDenied"
+                                },
+                                "example": {
+                                    "message": "Operation unavailable.",
+                                    "reason_code": "unclassified_operation"
+                                },
+                                "x-example-file": "examples/operation-denied.json"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "This callback is already subscribed.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MessageError"
+                                },
+                                "example": {
+                                    "message": "This callback is already subscribed."
+                                },
+                                "x-example-file": "examples/hook-conflict.json"
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HookInput"
+                            },
+                            "example": {
+                                "url": "https://callback.example/verification",
+                                "filter_status": "all"
+                            },
+                            "x-example-file": "examples/hook-input.json"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/hooks/{id}": {
+            "delete": {
+                "operationId": "unsubscribeHook",
+                "description": "Delete the authenticated tenant subscription; queued deliveries are canceled. An already-started network send cannot be unsent. Read-only lifecycle states may unsubscribe.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/ReseekoSchema"
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "Subscription identifier.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Missing, invalid, expired or revoked bearer key; includes tenant-header mismatch.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthorized"
+                                },
+                                "example": {
+                                    "message": "That key didn't work — copy it again from Settings → API & Zapier."
+                                },
+                                "x-example-file": "examples/unauthorized.json"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Field validation errors or unsupported Reseeko-Schema; schema mismatch returns 422, not 400.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UnsupportedSchema"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/MessageError"
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "code": "unsupported_schema",
+                                    "message": "Use Reseeko-Schema: 1 for this API."
+                                },
+                                "x-example-file": "examples/unsupported-schema.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Throttled"
+                                },
+                                "example": {
+                                    "message": "You're moving too fast. Try again in a minute."
+                                },
+                                "x-example-file": "examples/throttled.json"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cache outage when the configured strategy is deny.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            },
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]+$"
+                                },
+                                "description": "Seconds until retry."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unavailable"
+                                },
+                                "example": {
+                                    "message": "Temporarily unavailable. Please try again shortly."
+                                },
+                                "x-example-file": "examples/unavailable.json"
+                            }
+                        }
+                    },
+                    "204": {
+                        "description": "Deleted; empty body.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "const": "1"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Missing or foreign subscription.",
+                        "headers": {
+                            "Reseeko-Schema": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MessageError"
+                                },
+                                "example": {
+                                    "message": "Not Found"
+                                },
+                                "x-example-file": "examples/message-error.json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v/{verdict_record_id}": {
+            "get": {
+                "operationId": "getVerdictRecord",
+                "description": "Public high-entropy verdict record locator; no indistinguishability promise. Stored canonical hash and signature are checked before serving. JSON is selected with Accept: application/json; the record page defaults to HTML.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "verdict_record_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public verified content.",
+                        "headers": {
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "no-store"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VerdictRecordEnvelope"
+                                },
+                                "example": {
+                                    "record": {
+                                        "v": 1,
+                                        "record_id": "01JC0000000000000000000001",
+                                        "issuer": "reseeko.com",
+                                        "kid": "fixture-ed25519-1",
+                                        "claim_id": "01JC0000000000000000000002",
+                                        "source_event_id": "01JC0000000000000000000003",
+                                        "tenant_ref": "0123456789abcdef",
+                                        "action_type": "payment",
+                                        "connector": "stripe",
+                                        "verdict": "verified",
+                                        "reason_code": null,
+                                        "check_count": 1,
+                                        "observed_at": "2026-11-16T00:00:00Z",
+                                        "claim_received_at": "2026-11-16T00:00:00Z",
+                                        "policy": {
+                                            "settle_window_minutes": 60,
+                                            "min_checks_before_contradiction": 3
+                                        },
+                                        "supersedes": null,
+                                        "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+                                    },
+                                    "canonical_sha256": "1f51ea475a22b4c312eed0f727910c3bb6b2428196cec0755c2909afeafb5e01",
+                                    "canonical_url": "https://reseeko.com/v/01JC0000000000000000000001/canonical",
+                                    "signature": {
+                                        "alg": "Ed25519",
+                                        "kid": "fixture-ed25519-1",
+                                        "value": "YcTacEvYNrO36-_sHSTNkzjURg9ihmd11omr3sYkvwFxj01sp-rdyNm2SixtA5k5jGlXjCiIcyQCwMSgSPSSBQ",
+                                        "input": "RFC 8785 canonical JSON of record"
+                                    },
+                                    "public_key_url": "https://reseeko.com/v/keys.json",
+                                    "issued_at": "2026-11-16T00:00:00Z",
+                                    "status": {
+                                        "signed": false,
+                                        "as_of": "2026-11-16T00:00:00Z",
+                                        "superseded_by": null,
+                                        "superseded_by_url": null,
+                                        "outcome_changed_later": false,
+                                        "key": {
+                                            "state": "active",
+                                            "valid_from": "2026-11-16T00:00:00Z",
+                                            "valid_until": null,
+                                            "revoked_at": null
+                                        }
+                                    }
+                                },
+                                "x-example-file": "examples/verdict-record-envelope.json"
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Shared IP limit exceeded (120 requests per minute)."
+                    },
+                    "404": {
+                        "description": "Malformed or unknown id, or erased tenant."
+                    },
+                    "500": {
+                        "description": "Stored integrity failure; no record bytes served."
+                    }
+                }
+            }
+        },
+        "/v/{verdict_record_id}/canonical": {
+            "get": {
+                "operationId": "getVerdictRecordCanonical",
+                "description": "RFC 8785 canonical JSON bytes of the signed record only, verified against stored SHA-256 and Ed25519 signature before serving. No envelope or live metadata.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "verdict_record_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public verified content.",
+                        "headers": {
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "no-store"
+                            },
+                            "Content-Disposition": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "attachment; filename=\"<verdict_record_id>.verdict-record.json\""
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VerdictRecord"
+                                },
+                                "example": {
+                                    "v": 1,
+                                    "record_id": "01JC0000000000000000000001",
+                                    "issuer": "reseeko.com",
+                                    "kid": "fixture-ed25519-1",
+                                    "claim_id": "01JC0000000000000000000002",
+                                    "source_event_id": "01JC0000000000000000000003",
+                                    "tenant_ref": "0123456789abcdef",
+                                    "action_type": "payment",
+                                    "connector": "stripe",
+                                    "verdict": "verified",
+                                    "reason_code": null,
+                                    "check_count": 1,
+                                    "observed_at": "2026-11-16T00:00:00Z",
+                                    "claim_received_at": "2026-11-16T00:00:00Z",
+                                    "policy": {
+                                        "settle_window_minutes": 60,
+                                        "min_checks_before_contradiction": 3
+                                    },
+                                    "supersedes": null,
+                                    "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+                                },
+                                "x-example-file": "examples/verdict-record.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Shared IP limit exceeded (120 requests per minute)."
+                    },
+                    "404": {
+                        "description": "Malformed or unknown id, or erased tenant."
+                    },
+                    "500": {
+                        "description": "Stored integrity failure; no record bytes served."
+                    }
+                }
+            }
+        },
+        "/v/keys.json": {
+            "get": {
+                "operationId": "getVerdictRecordKeys",
+                "description": "Public JWK Set in registration order, including retired and revoked keys. State is computed at response time; a cached document can lag revocation by up to 300 seconds.",
+                "security": [],
+                "parameters": [],
+                "responses": {
+                    "200": {
+                        "description": "Public verified content.",
+                        "headers": {
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "description": "public, max-age=300"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VerdictRecordKeys"
+                                },
+                                "example": {
+                                    "keys": [
+                                        {
+                                            "kty": "OKP",
+                                            "crv": "Ed25519",
+                                            "kid": "fixture-ed25519-1",
+                                            "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+                                            "use": "sig",
+                                            "alg": "EdDSA",
+                                            "reseeko": {
+                                                "state": "active",
+                                                "valid_from": "2026-11-16T00:00:00Z",
+                                                "valid_until": null,
+                                                "revoked_at": null,
+                                                "revocation_note": null
+                                            }
+                                        }
+                                    ]
+                                },
+                                "x-example-file": "examples/verdict-record-keys.json"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Shared IP limit exceeded (120 requests per minute)."
+                    }
+                }
+            }
+        }
+    },
+    "webhooks": {
+        "verificationCompleted": {
+            "post": {
+                "operationId": "verificationCompleted",
+                "description": "Completed or corrected verification publication. Stable event_id supports deduplication; corrected publications receive a new event_id. Sign the ASCII timestamp, a dot, and exact raw UTF-8 body bytes. X-Reseeko-Signature is v{n}=hmac-sha256(timestamp.body), with comma-joined versions during rotation. Decode each base64url secret before HMAC. Receivers use constant-time comparison, enforce ±300 s and matching event ids. Retries are at least once: initial attempt plus 1m, 5m, 30m, 2h and 6h after the preceding failure; 2xx succeeds, redirects fail. The frozen verification-completed example is the shared packaging sample.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "X-Reseeko-Timestamp",
+                        "in": "header",
+                        "required": true,
+                        "description": "Unix seconds; permitted skew ±300 s.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                        }
+                    },
+                    {
+                        "name": "X-Reseeko-Signature",
+                        "in": "header",
+                        "required": true,
+                        "description": "Versioned HMAC-SHA256 over timestamp.body; comma-joined rotation versions.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^v[1-9][0-9]*=[a-f0-9]{64}(,v[1-9][0-9]*=[a-f0-9]{64})*$"
+                        }
+                    },
+                    {
+                        "name": "X-Reseeko-Event-Id",
+                        "in": "header",
+                        "required": true,
+                        "description": "Must equal event_id in the payload.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerificationEvent"
+                            },
+                            "example": {
+                                "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+                                "event_type": "verification.completed",
+                                "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                                "status": "verified",
+                                "title": "Payment receipt",
+                                "checked_at": "2026-11-08T00:05:00+00:00",
+                                "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV"
+                            },
+                            "x-example-file": "examples/verification-completed.json"
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "Receiver accepted the event; response body is discarded."
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "API keys start with rsko_; obtain a key from Settings → API & Zapier."
+            }
+        },
+        "parameters": {
+            "ReseekoSchema": {
+                "name": "Reseeko-Schema",
+                "in": "header",
+                "required": true,
+                "description": "Required client declaration for API version 1. Unsupported values return 422; omission is currently tolerated.",
+                "schema": {
+                    "type": "string",
+                    "const": "1"
+                }
+            }
+        },
+        "schemas": {
+            "Identity": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Owner address. The public example is redacted; the API returns the authenticated owner value."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "email"
+                ],
+                "additionalProperties": false
+            },
+            "Connection": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "provider_key": {
+                        "enum": [
+                            "stripe",
+                            "gmail"
+                        ]
+                    },
+                    "livemode": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "display_label": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label",
+                    "provider_key",
+                    "livemode",
+                    "display_label"
+                ],
+                "additionalProperties": false
+            },
+            "Events": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/VerificationEvent"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "data",
+                    "next_cursor"
+                ],
+                "additionalProperties": false
+            },
+            "Connections": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Connection"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "data",
+                    "next_cursor"
+                ],
+                "additionalProperties": false
+            },
+            "ClaimProjection": {
+                "type": "object",
+                "properties": {
+                    "verification_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error",
+                            "accepted_paused",
+                            "accepted_over_limit"
+                        ]
+                    },
+                    "detail_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "verification_id",
+                    "status",
+                    "detail_url",
+                    "title"
+                ],
+                "additionalProperties": false
+            },
+            "Claims": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ClaimReadProjection"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "data",
+                    "next_cursor"
+                ],
+                "additionalProperties": false
+            },
+            "ClaimDetail": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error"
+                        ]
+                    },
+                    "reason_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "action_type": {
+                        "enum": [
+                            "payment",
+                            "refund",
+                            "email_sent"
+                        ]
+                    },
+                    "received_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "deadline_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "resolved_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Database timestamp string, or null while unresolved."
+                    },
+                    "check_count": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "outcome_changed_later": {
+                        "type": "boolean"
+                    },
+                    "gate": {
+                        "$ref": "#/components/schemas/Gate"
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "reason_code",
+                    "title",
+                    "action_type",
+                    "received_at",
+                    "deadline_at",
+                    "resolved_at",
+                    "check_count",
+                    "outcome_changed_later",
+                    "gate"
+                ],
+                "additionalProperties": false
+            },
+            "ClaimConflict": {
+                "type": "object",
+                "properties": {
+                    "verification_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error",
+                            "accepted_paused",
+                            "accepted_over_limit"
+                        ]
+                    },
+                    "detail_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "const": "This step reused a previous claim ID with DIFFERENT details. Change the step's title/fields or recreate the step. The original claim was kept."
+                    }
+                },
+                "required": [
+                    "verification_id",
+                    "status",
+                    "detail_url",
+                    "title",
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "ValidationError": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                            "^.+$": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "minItems": 1
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "message",
+                    "errors"
+                ],
+                "additionalProperties": false
+            },
+            "UnsupportedSchema": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "const": "unsupported_schema"
+                    },
+                    "message": {
+                        "const": "Use Reseeko-Schema: 1 for this API."
+                    }
+                },
+                "required": [
+                    "code",
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "Unauthorized": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "const": "That key didn't work — copy it again from Settings → API & Zapier."
+                    }
+                },
+                "required": [
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "MessageError": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "OperationDenied": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "reason_code": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "message",
+                    "reason_code"
+                ],
+                "additionalProperties": false
+            },
+            "Throttled": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "const": "You're moving too fast. Try again in a minute."
+                    }
+                },
+                "required": [
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "Unavailable": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "const": "Temporarily unavailable. Please try again shortly."
+                    }
+                },
+                "required": [
+                    "message"
+                ],
+                "additionalProperties": false
+            },
+            "HookSubscription": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "filter_status": {
+                        "enum": [
+                            "all",
+                            "problems_only"
+                        ]
+                    },
+                    "secret": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{43}$",
+                        "description": "One-display base64url encoding of a 32-byte HMAC key; decode before signing."
+                    },
+                    "secret_version": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "created_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "url",
+                    "filter_status",
+                    "secret",
+                    "secret_version",
+                    "created_at"
+                ],
+                "additionalProperties": false
+            },
+            "HookInput": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "maxLength": 2048,
+                        "description": "HTTPS public callback only; DNS is checked and pinned, redirects rejected."
+                    },
+                    "filter_status": {
+                        "enum": [
+                            "all",
+                            "problems_only"
+                        ],
+                        "default": "all",
+                        "description": "problems_only delivers contradicted outcomes only; a correction to verified is not included."
+                    }
+                },
+                "required": [
+                    "url"
+                ]
+            },
+            "VerificationEvent": {
+                "type": "object",
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "event_type": {
+                        "enum": [
+                            "verification.completed",
+                            "verification.corrected"
+                        ]
+                    },
+                    "verification_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "status": {
+                        "enum": [
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "checked_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "detail_url": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "event_id",
+                    "event_type",
+                    "verification_id",
+                    "status",
+                    "title",
+                    "checked_at",
+                    "detail_url"
+                ],
+                "additionalProperties": false
+            },
+            "MoneyExpectations": {
+                "type": "object",
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "amount_cents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Legacy minor-unit alias; takes precedence when both amount fields are supplied."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]{3}$"
+                    },
+                    "provider_object_id": {
+                        "type": "string",
+                        "pattern": "^(pi|ch|re)_[A-Za-z0-9]+$",
+                        "maxLength": 255
+                    },
+                    "customer_ref": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "Constrains payment candidates and matches. Ignored for refunds in both candidate selection and successful matching."
+                    },
+                    "charge": {
+                        "type": "string",
+                        "pattern": "^ch_[A-Za-z0-9]+$",
+                        "maxLength": 255,
+                        "description": "Refund charge association. If both charge and payment_intent are supplied, charge selects the list query and both must match locally, including exact-ID reads."
+                    },
+                    "payment_intent": {
+                        "type": "string",
+                        "pattern": "^pi_[A-Za-z0-9]+$(?![\\s\\S])",
+                        "maxLength": 255,
+                        "description": "Refund only. Optional PaymentIntent association; used as the list filter when charge is absent. Both supplied associations constrain matching, including provider_object_id reads."
+                    }
+                },
+                "required": [
+                    "currency"
+                ],
+                "anyOf": [
+                    {
+                        "required": [
+                            "amount_minor"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "amount_cents"
+                        ]
+                    }
+                ]
+            },
+            "EmailExpectations": {
+                "type": "object",
+                "properties": {
+                    "to": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 320
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 320
+                    },
+                    "subject": {
+                        "type": "string",
+                        "maxLength": 998
+                    },
+                    "provider_message_id": {
+                        "type": "string",
+                        "maxLength": 998
+                    }
+                },
+                "required": [
+                    "to",
+                    "subject"
+                ]
+            },
+            "ClaimInput": {
+                "type": "object",
+                "description": "Stripe payment/refund verification reads only the restricted key's own account. Connect direct charges are not supported; no Stripe-Account routing is performed.",
+                "properties": {
+                    "action_type": {
+                        "enum": [
+                            "payment",
+                            "refund",
+                            "email_sent"
+                        ]
+                    },
+                    "connection_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                    },
+                    "zap_meta": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "maxLength": 255
+                            },
+                            "name": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "not": {
+                            "pattern": "^drv1_"
+                        },
+                        "description": "Literal explicit key; not trimmed or normalized. The drv1_ prefix is reserved."
+                    },
+                    "idempotency_reference": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 128
+                    },
+                    "claimed_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "RFC3339 timestamp with explicit timezone; display metadata, not the receipt/deadline anchor."
+                    },
+                    "expectations": {
+                        "type": "object"
+                    },
+                    "expected": {
+                        "type": "object",
+                        "description": "Legacy expectations alias; takes precedence if both objects are present."
+                    }
+                },
+                "required": [
+                    "action_type",
+                    "title"
+                ],
+                "anyOf": [
+                    {
+                        "required": [
+                            "expectations"
+                        ]
+                    },
+                    {
+                        "required": [
+                            "expected"
+                        ]
+                    }
+                ],
+                "oneOf": [
+                    {
+                        "properties": {
+                            "action_type": {
+                                "const": "payment"
+                            },
+                            "expectations": {
+                                "$ref": "#/components/schemas/MoneyExpectations",
+                                "not": {
+                                    "required": [
+                                        "payment_intent"
+                                    ]
+                                }
+                            },
+                            "expected": {
+                                "$ref": "#/components/schemas/MoneyExpectations",
+                                "not": {
+                                    "required": [
+                                        "payment_intent"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "properties": {
+                            "action_type": {
+                                "const": "refund"
+                            },
+                            "expectations": {
+                                "$ref": "#/components/schemas/MoneyExpectations"
+                            },
+                            "expected": {
+                                "$ref": "#/components/schemas/MoneyExpectations"
+                            }
+                        }
+                    },
+                    {
+                        "properties": {
+                            "action_type": {
+                                "const": "email_sent"
+                            },
+                            "expectations": {
+                                "$ref": "#/components/schemas/EmailExpectations",
+                                "not": {
+                                    "required": [
+                                        "payment_intent"
+                                    ]
+                                }
+                            },
+                            "expected": {
+                                "$ref": "#/components/schemas/EmailExpectations",
+                                "not": {
+                                    "required": [
+                                        "payment_intent"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
+            "OpenApiDocument": {
+                "type": "object",
+                "properties": {
+                    "openapi": {
+                        "const": "3.1.0"
+                    },
+                    "info": {
+                        "type": "object",
+                        "properties": {
+                            "title": {
+                                "type": "string"
+                            },
+                            "version": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "title",
+                            "version",
+                            "description"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "servers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "url": {
+                                    "type": "string",
+                                    "format": "uri"
+                                }
+                            },
+                            "required": [
+                                "url"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "security": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "bearerAuth": {
+                                    "type": "array",
+                                    "maxItems": 0
+                                }
+                            },
+                            "required": [
+                                "bearerAuth"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "paths": {
+                        "type": "object",
+                        "properties": {
+                            "/api/v1/me": true,
+                            "/api/v1/connections": true,
+                            "/api/v1/events": true,
+                            "/api/v1/claims": true,
+                            "/api/v1/claims/{id}": true,
+                            "/api/v1/hooks": true,
+                            "/api/v1/hooks/{id}": true,
+                            "/v/{verdict_record_id}": true,
+                            "/v/{verdict_record_id}/canonical": true,
+                            "/v/keys.json": true
+                        },
+                        "required": [
+                            "/api/v1/me",
+                            "/api/v1/connections",
+                            "/api/v1/events",
+                            "/api/v1/claims",
+                            "/api/v1/claims/{id}",
+                            "/api/v1/hooks",
+                            "/api/v1/hooks/{id}",
+                            "/v/{verdict_record_id}",
+                            "/v/{verdict_record_id}/canonical",
+                            "/v/keys.json"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "webhooks": {
+                        "type": "object",
+                        "properties": {
+                            "verificationCompleted": true
+                        },
+                        "required": [
+                            "verificationCompleted"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "components": {
+                        "type": "object",
+                        "properties": {
+                            "securitySchemes": true,
+                            "parameters": true,
+                            "schemas": true
+                        },
+                        "required": [
+                            "securitySchemes",
+                            "parameters",
+                            "schemas"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "openapi",
+                    "info",
+                    "servers",
+                    "security",
+                    "paths",
+                    "webhooks",
+                    "components"
+                ],
+                "additionalProperties": false
+            },
+            "Gate": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "contradicted",
+                            "unverifiable"
+                        ]
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retry_after_seconds": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1
+                    },
+                    "deadline_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "verdict_record_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "verdict_record_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri"
+                    },
+                    "outcome_changed_later": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "state",
+                    "reason",
+                    "retry_after_seconds",
+                    "deadline_at",
+                    "verdict_record_id",
+                    "verdict_record_url",
+                    "outcome_changed_later"
+                ],
+                "additionalProperties": false,
+                "description": "Only `state == \"verified\"` authorizes treating the action as done. Any other state, an absent gate, or an unparseable response means not done.",
+                "if": {
+                    "properties": {
+                        "state": {
+                            "const": "pending"
+                        }
+                    }
+                },
+                "then": {
+                    "properties": {
+                        "retry_after_seconds": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "verdict_record_id": {
+                            "type": "null"
+                        },
+                        "verdict_record_url": {
+                            "type": "null"
+                        }
+                    }
+                },
+                "else": {
+                    "properties": {
+                        "retry_after_seconds": {
+                            "type": "null"
+                        }
+                    }
+                }
+            },
+            "ClaimReadProjection": {
+                "type": "object",
+                "properties": {
+                    "verification_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error",
+                            "accepted_paused",
+                            "accepted_over_limit"
+                        ]
+                    },
+                    "detail_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "gate": {
+                        "$ref": "#/components/schemas/Gate"
+                    }
+                },
+                "required": [
+                    "verification_id",
+                    "status",
+                    "detail_url",
+                    "title",
+                    "gate"
+                ],
+                "additionalProperties": false
+            },
+            "VerdictRecordKeyStatus": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "staged",
+                            "scheduled",
+                            "active",
+                            "retired",
+                            "revoked"
+                        ]
+                    },
+                    "valid_from": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "valid_until": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "revoked_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "state",
+                    "valid_from",
+                    "valid_until",
+                    "revoked_at"
+                ],
+                "additionalProperties": false
+            },
+            "VerdictRecordKeys": {
+                "type": "object",
+                "properties": {
+                    "keys": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kty": {
+                                    "const": "OKP"
+                                },
+                                "crv": {
+                                    "const": "Ed25519"
+                                },
+                                "kid": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                                },
+                                "x": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                                },
+                                "use": {
+                                    "const": "sig"
+                                },
+                                "alg": {
+                                    "const": "EdDSA"
+                                },
+                                "reseeko": {
+                                    "type": "object",
+                                    "properties": {
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "staged",
+                                                "scheduled",
+                                                "active",
+                                                "retired",
+                                                "revoked"
+                                            ]
+                                        },
+                                        "valid_from": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time"
+                                        },
+                                        "valid_until": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time"
+                                        },
+                                        "revoked_at": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time"
+                                        },
+                                        "revocation_note": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "maxLength": 200
+                                        }
+                                    },
+                                    "required": [
+                                        "state",
+                                        "valid_from",
+                                        "valid_until",
+                                        "revoked_at",
+                                        "revocation_note"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "required": [
+                                "kty",
+                                "crv",
+                                "kid",
+                                "x",
+                                "use",
+                                "alg",
+                                "reseeko"
+                            ],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": [
+                    "keys"
+                ],
+                "additionalProperties": false
+            },
+            "VerdictRecord": {
+                "type": "object",
+                "properties": {
+                    "v": {
+                        "const": 1
+                    },
+                    "record_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "issuer": {
+                        "const": "reseeko.com"
+                    },
+                    "kid": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "source_event_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "tenant_ref": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$"
+                    },
+                    "action_type": {
+                        "enum": [
+                            "payment",
+                            "refund",
+                            "email_sent"
+                        ]
+                    },
+                    "connector": {
+                        "enum": [
+                            "stripe",
+                            "gmail"
+                        ]
+                    },
+                    "verdict": {
+                        "enum": [
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error"
+                        ]
+                    },
+                    "reason_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "check_count": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "observed_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "claim_received_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "policy": {
+                        "type": "object",
+                        "properties": {
+                            "settle_window_minutes": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "min_checks_before_contradiction": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "settle_window_minutes",
+                            "min_checks_before_contradiction"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "supersedes": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "scope": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "v",
+                    "record_id",
+                    "issuer",
+                    "kid",
+                    "claim_id",
+                    "source_event_id",
+                    "tenant_ref",
+                    "action_type",
+                    "connector",
+                    "verdict",
+                    "reason_code",
+                    "check_count",
+                    "observed_at",
+                    "claim_received_at",
+                    "policy",
+                    "supersedes",
+                    "scope"
+                ],
+                "additionalProperties": false
+            },
+            "VerdictRecordEnvelope": {
+                "type": "object",
+                "properties": {
+                    "record": {
+                        "$ref": "#/components/schemas/VerdictRecord"
+                    },
+                    "canonical_sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "canonical_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "signature": {
+                        "type": "object",
+                        "properties": {
+                            "alg": {
+                                "const": "Ed25519"
+                            },
+                            "kid": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                            },
+                            "value": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{86}$"
+                            },
+                            "input": {
+                                "const": "RFC 8785 canonical JSON of record"
+                            }
+                        },
+                        "required": [
+                            "alg",
+                            "kid",
+                            "value",
+                            "input"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "public_key_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "issued_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Unsigned server metadata, not an independent timestamp."
+                    },
+                    "status": {
+                        "type": "object",
+                        "properties": {
+                            "signed": {
+                                "const": false
+                            },
+                            "as_of": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "superseded_by": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "superseded_by_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "format": "uri"
+                            },
+                            "outcome_changed_later": {
+                                "type": "boolean"
+                            },
+                            "key": {
+                                "$ref": "#/components/schemas/VerdictRecordKeyStatus"
+                            }
+                        },
+                        "required": [
+                            "signed",
+                            "as_of",
+                            "superseded_by",
+                            "superseded_by_url",
+                            "outcome_changed_later",
+                            "key"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Unsigned live context. A cryptographically valid signature does not make a revoked key trustworthy; evaluate signed observed_at in the half-open key window separately."
+                    }
+                },
+                "required": [
+                    "record",
+                    "canonical_sha256",
+                    "canonical_url",
+                    "signature",
+                    "public_key_url",
+                    "issued_at",
+                    "status"
+                ],
+                "additionalProperties": false
+            }
+        }
+    }
+}

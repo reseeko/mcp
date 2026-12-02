@@ -1,0 +1,20 @@
+{
+    "data": [
+        {
+            "verification_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "status": "pending",
+            "detail_url": "https://reseeko.com/activity/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "title": "Payment receipt",
+            "gate": {
+                "state": "pending",
+                "reason": null,
+                "retry_after_seconds": 1800,
+                "deadline_at": "2026-11-09T00:00:00Z",
+                "verdict_record_id": null,
+                "verdict_record_url": null,
+                "outcome_changed_later": false
+            }
+        }
+    ],
+    "next_cursor": null
+}

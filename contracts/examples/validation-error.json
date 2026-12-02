@@ -1,0 +1,8 @@
+{
+    "message": "idempotency_key must not start with the reserved prefix drv1_.",
+    "errors": {
+        "idempotency_key": [
+            "idempotency_key must not start with the reserved prefix drv1_."
+        ]
+    }
+}
