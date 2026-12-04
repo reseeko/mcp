@@ -1,6 +1,6 @@
 # @reseeko/mcp
 
-Published: `@reseeko/mcp@0.1.0` is on npm (https://www.npmjs.com/package/@reseeko/mcp) and listed in the MCP Registry as `io.github.reseeko/mcp` (2026-11-28). Customer-facing setup lives at https://reseeko.com/docs#mcp.
+Published: `@reseeko/mcp` is on npm (https://www.npmjs.com/package/@reseeko/mcp) and listed in the MCP Registry as `io.github.reseeko/mcp`. Customer-facing setup lives at https://reseeko.com/docs#mcp. Releases from 0.1.1 on are published from GitHub Actions with an npm provenance attestation (`npm view @reseeko/mcp dist.attestations`); see [SECURITY.md](SECURITY.md) for vulnerability reports and what the package does and does not do.
 
 Reseeko exposes the same REST API gate through four stdio tools:
 
@@ -75,4 +75,4 @@ npm audit
 
 The scratch installation is offline and uses the dependency cache populated by `npm ci`. No external API is contacted by tests; loopback HTTP is intentional. `npm test` refreshes pack metadata, scratch smoke and negotiated-protocol wire evidence under `evidence/`. To capture the complete test transcript, run `npm test > evidence/npm-test.log 2>&1` and check its exit status. Registry metadata is checked against the pinned schema and its recorded SHA-256; launch fixtures are structural tests, not live desktop-client tests.
 
-Version 0.1.0 was published on 2026-11-28 following this procedure. For each later version the owner verifies npm scope and registry namespace ownership, updates matching versions, reruns all gates, inspects `npm pack`, publishes with `npm publish --access public`, then runs `mcp-publisher login github`, `mcp-publisher validate`, and `mcp-publisher publish`. See `ops/mcp-publish.md` in the repository. Do not publish before those release prerequisites are complete.
+Version 0.1.0 was published on 2026-11-28 by hand following this procedure. From 0.1.1 on, a release is a tag: set the same version in `package.json`, `package-lock.json`, `server.json` (both fields) and `src/config.ts`, add a CHANGELOG entry, commit, then push an annotated tag `x.y.z`. `.github/workflows/publish.yml` checks that the tag equals the committed version, runs the full gate, publishes to npm with a provenance attestation through Trusted Publishing, waits until the registry serves the version, and then lists it in the MCP Registry through `mcp-publisher login github-oidc` and `mcp-publisher publish`. No publishing token is stored anywhere. See `ops/mcp-publish.md` in the repository for the release prerequisites.

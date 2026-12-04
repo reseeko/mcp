@@ -1,6 +1,6 @@
 {
   "name": "@reseeko/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reseeko claim verification and verdict records over stdio",
   "type": "module",
   "bin": {

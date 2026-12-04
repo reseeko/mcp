@@ -6,7 +6,7 @@ const key = 'rsko_local_test_not_a_credential';
 
 test('environment defaults and literal key', async () => {
   const { readConfig } = await load();
-  assert.deepEqual(readConfig({ RESEEKO_API_KEY: key }), { apiKey: key, baseUrl: 'https://reseeko.com', httpTimeoutMs: 15000, version: '0.1.0' });
+  assert.deepEqual(readConfig({ RESEEKO_API_KEY: key }), { apiKey: key, baseUrl: 'https://reseeko.com', httpTimeoutMs: 15000, version: '0.1.1' });
 });
 for (const value of [undefined, '', 'wrong', 'rsko_' + 'x'.repeat(252)]) {
   test(`startup rejects key precondition ${value?.length ?? 'missing'} without disclosure`, async () => {

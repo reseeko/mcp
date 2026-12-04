@@ -13,7 +13,7 @@ for (const publicRoute of [false, true]) {
     assert.deepEqual(result, { body, status: 200 });
     const h = f.calls[0].headers;
     assert.equal(h.accept, 'application/json');
-    assert.equal(h['user-agent'], 'reseeko-mcp/0.1.0');
+    assert.equal(h['user-agent'], 'reseeko-mcp/0.1.1');
     assert.equal(h.authorization, publicRoute ? undefined : `Bearer ${config(f.url).apiKey}`);
     assert.equal(h['reseeko-schema'], publicRoute ? undefined : '1');
   });

@@ -1,0 +1,102 @@
+# Publishes @reseeko/mcp to npm with a provenance attestation and then lists the
+# same version in the official MCP Registry, on every version tag push.
+#
+# Authentication holds no long-lived secrets:
+#   - npm: Trusted Publishing (OIDC). The package's npm settings must name this
+#     repository (reseeko/mcp) and this workflow file (publish.yml).
+#   - MCP Registry: `mcp-publisher login github-oidc`, which proves the
+#     io.github.reseeko namespace from the workflow's own identity.
+#
+# Release: bump `version` in package.json, package-lock.json, server.json (both
+# fields) and src/config.ts, add a CHANGELOG entry, commit, then
+# `git tag -a x.y.z` and push the tag. The tag must equal the committed version.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm and the MCP Registry
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.21
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tag must equal the committed version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          pkg="$(node -p 'require("./package.json").version')"
+          srv="$(node -p 'require("./server.json").version')"
+          npmv="$(node -p 'require("./server.json").packages[0].version')"
+          test "$tag" = "$pkg" -a "$tag" = "$srv" -a "$tag" = "$npmv" || { echo "tag $tag != package $pkg / server $srv / $npmv"; exit 1; }
+
+      - name: Test (builds first)
+        run: npm test
+
+      - name: Audit
+        run: npm audit --audit-level=low
+
+      - name: Publish to npm with provenance
+        run: npm publish --access public --provenance
+
+      - name: Wait for the npm registry to serve the version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          for i in $(seq 1 30); do
+            if [ "$(npm view "@reseeko/mcp@${tag}" version 2>/dev/null || true)" = "$tag" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "npm did not serve @reseeko/mcp@${tag} in time"; exit 1
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to the MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+      - name: Publish to the MCP Registry
+        run: ./mcp-publisher publish
