@@ -28,16 +28,25 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
   evidence('npm-pack.json', JSON.stringify(pack, null, 2) + '\n');
   assert.ok(pack.files.some(f => f.path === 'dist/schemas.json'));
   for (const f of pack.files) assert.match(f.path, /^(dist\/|package\.json$|server\.json$|README\.md$|LICENSE$)/);
-  fs.writeFileSync(path.join(scratch, 'package.json'), JSON.stringify({ private: true, name: 'reseeko-packed-acceptance', version: '1.0.0' }));
-  const install = execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', path.join(scratch, pack.filename)], { cwd: scratch, encoding: 'utf8' });
-  smoke.push('npm pack exit 0', `Tarball: ${pack.filename}`, `Integrity: ${pack.integrity}`, 'npm install --offline --ignore-scripts --no-audit --no-fund: exit 0', install.trim());
+  // The scratch project carries a lockfile derived from this repository's: the
+  // packed tarball plus every runtime entry at its locked version and integrity.
+  // `npm ci --offline` then needs only the tarballs `npm ci` already cached, not
+  // registry metadata, so the install is deterministic and works on a cold runner.
+  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json')));
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json')));
+  const scratchRoot = { name: 'reseeko-packed-acceptance', version: '1.0.0', private: true, dependencies: { '@reseeko/mcp': `file:${pack.filename}` } };
+  const packages = { '': scratchRoot, 'node_modules/@reseeko/mcp': { version: pkg.version, resolved: `file:${pack.filename}`, license: pkg.license, dependencies: pkg.dependencies, bin: pkg.bin, engines: pkg.engines } };
+  for (const [key, entry] of Object.entries(lock.packages)) if (key !== '' && !entry.dev) packages[key] = entry;
+  fs.writeFileSync(path.join(scratch, 'package.json'), JSON.stringify(scratchRoot));
+  fs.writeFileSync(path.join(scratch, 'package-lock.json'), JSON.stringify({ name: scratchRoot.name, version: scratchRoot.version, lockfileVersion: lock.lockfileVersion, requires: true, packages }));
+  const install = execFileSync('npm', ['ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: scratch, encoding: 'utf8' });
+  smoke.push('npm pack exit 0', `Tarball: ${pack.filename}`, `Integrity: ${pack.integrity}`, 'npm ci --offline --ignore-scripts --no-audit --no-fund (lockfile derived from the repository lockfile): exit 0', install.trim());
   const installed = path.join(scratch, 'node_modules/@reseeko/mcp');
   const bin = path.join(scratch, 'node_modules/.bin/reseeko-mcp');
   assert.equal(fs.realpathSync(bin), path.join(installed, 'dist/cli.js'));
   assert.equal(fs.existsSync(path.join(installed, 'contracts')), false);
   assert.equal(fs.existsSync(path.join(installed, 'src')), false);
   const sdk = JSON.parse(fs.readFileSync(path.join(scratch, 'node_modules/@modelcontextprotocol/sdk/package.json'))).version;
-  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json')));
   assert.equal(sdk, lock.packages['node_modules/@modelcontextprotocol/sdk'].version);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(installed, 'dist/schemas.json'))), schemas);
   smoke.push(`Installed SDK version: ${sdk}`, 'Standalone schemas equal contract-derived schemas; repository source/contracts absent from installed package.');
