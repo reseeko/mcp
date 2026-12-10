@@ -1,9 +1,12 @@
 {
     "record": {
-        "v": 1,
+        "v": 2,
         "record_id": "01JC0000000000000000000001",
         "issuer": "reseeko.com",
         "kid": "fixture-ed25519-1",
+        "chain_seq": 1,
+        "prev_hash": null,
+        "claim_commitment": "8f3b0c6b1c0d8d4b4d2d4c6f1a9e2d7c5b8a0f3e6d9c2b5a8f1e4d7c0b3a6f9e",
         "claim_id": "01JC0000000000000000000002",
         "source_event_id": "01JC0000000000000000000003",
         "tenant_ref": "0123456789abcdef",
@@ -19,7 +22,7 @@
             "min_checks_before_contradiction": 3
         },
         "supersedes": null,
-        "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+        "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere. claim_commitment is a salted hash of the expectations exactly as received; it binds this verdict to what was checked and only the claimant can open it."
     },
     "canonical_sha256": "1f51ea475a22b4c312eed0f727910c3bb6b2428196cec0755c2909afeafb5e01",
     "canonical_url": "https://reseeko.com/v/01JC0000000000000000000001/canonical",
@@ -42,6 +45,7 @@
             "valid_from": "2026-11-16T00:00:00Z",
             "valid_until": null,
             "revoked_at": null
-        }
+        },
+        "previous_record_url": null
     }
 }

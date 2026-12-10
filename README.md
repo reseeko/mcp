@@ -1,5 +1,7 @@
 # @reseeko/mcp
 
+MCP server that lets an AI agent verify that a Stripe payment or refund it reports really happened. The agent submits the claim; Reseeko reads the Stripe account with a read-only restricted key, repeats the read at different times, and returns a verdict (Verified, Pending, Contradicted or Inconclusive) with evidence and a signed, offline-verifiable verdict record. Only `verified` means done. Works with Claude Desktop, Claude Code, Cursor and any MCP client over stdio.
+
 Published: `@reseeko/mcp` is on npm (https://www.npmjs.com/package/@reseeko/mcp) and listed in the MCP Registry as `io.github.reseeko/mcp`. Customer-facing setup lives at https://reseeko.com/docs#mcp. Releases from 0.1.1 on are published from GitHub Actions with an npm provenance attestation (`npm view @reseeko/mcp dist.attestations`); see [SECURITY.md](SECURITY.md) for vulnerability reports and what the package does and does not do.
 
 Reseeko exposes the same REST API gate through four stdio tools:

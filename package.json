@@ -1,7 +1,21 @@
 {
   "name": "@reseeko/mcp",
-  "version": "0.1.1",
-  "description": "Reseeko claim verification and verdict records over stdio",
+  "version": "0.1.2",
+  "description": "MCP server for AI agents: verify that a Stripe payment or refund an agent reports really happened, with signed verdict records",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents",
+    "agent-tools",
+    "stripe",
+    "payments",
+    "refunds",
+    "verification",
+    "audit",
+    "claude",
+    "cursor"
+  ],
   "type": "module",
   "bin": {
     "reseeko-mcp": "dist/cli.js"

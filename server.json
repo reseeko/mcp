@@ -1,13 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.reseeko/mcp",
-  "description": "Submit claims, read API gates, and retrieve historical verdict records.",
-  "version": "0.1.1",
+  "title": "Reseeko verification",
+  "description": "Checks in Stripe that a payment or refund an AI agent reports really happened; signed verdicts.",
+  "websiteUrl": "https://reseeko.com/docs#mcp",
+  "repository": {
+    "url": "https://github.com/reseeko/mcp",
+    "source": "github"
+  },
+  "version": "0.1.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@reseeko/mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "transport": {
         "type": "stdio"
       },

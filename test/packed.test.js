@@ -83,7 +83,7 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
       smoke.push(`${st.name}: stdout ${Buffer.byteLength(raw)} bytes, ${messages.length} JSON-RPC frames; no stderr/protocol errors`);
       for (const call of f.calls) {
         assert.equal(call.headers.accept, 'application/json');
-        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.1.1');
+        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.1.2');
         assert.equal(call.headers.authorization, call.url.startsWith('/v/') ? undefined : 'Bearer rsko_packed_fixture');
         if (call.body) validate('ClaimInput', call.body);
       }

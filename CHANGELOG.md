@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 — 2026-12-10
+
+- Fixes `get_verdict_record`, which in 0.1.1 answered `schema_mismatch` for every record read since 2026-12-05: the API added `status.previous_record_url` to every envelope (null when there is no previous record) and issues version 2 records (`chain_seq`, `prev_hash`, `claim_commitment`), and the 0.1.1 contract copy allowed neither. The contract now describes `VerdictRecord` as one of `VerdictRecordV2` and `VerdictRecordV1` (records are served exactly as they were signed), and `test/record-versions.test.js` reads both through the tool.
+- `verify_claim` accepts the `py_` Charge id of a payment made by bank debit or bank transfer as `provider_object_id`, as the API does from its release of 2026-12-10; a `pyr_` refund id and a `py_` refund charge association are still refused, as the API refuses them (`test/stripe-ids.test.js`).
+- Contract copy synced with the API (`MoneyExpectations` id patterns and descriptions; `ClaimDetail.reason_code` and `Gate.reason` descriptions; `MoneyExpectations.customer_ref` description).
+- Package metadata: a description and keywords that say what the server is for, a README opening paragraph, and `server.json` gains `title`, `websiteUrl` and `repository` for the MCP Registry listing.
+- No change to the four tools' names, transports or environment variables.
+
 ## 0.1.1 — 2026-12-04
 
 - First release published from GitHub Actions with an npm provenance attestation; the MCP Registry listing is updated by the same workflow through OIDC.

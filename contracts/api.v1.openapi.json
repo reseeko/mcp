@@ -1714,10 +1714,13 @@
                                 },
                                 "example": {
                                     "record": {
-                                        "v": 1,
+                                        "v": 2,
                                         "record_id": "01JC0000000000000000000001",
                                         "issuer": "reseeko.com",
                                         "kid": "fixture-ed25519-1",
+                                        "chain_seq": 1,
+                                        "prev_hash": null,
+                                        "claim_commitment": "8f3b0c6b1c0d8d4b4d2d4c6f1a9e2d7c5b8a0f3e6d9c2b5a8f1e4d7c0b3a6f9e",
                                         "claim_id": "01JC0000000000000000000002",
                                         "source_event_id": "01JC0000000000000000000003",
                                         "tenant_ref": "0123456789abcdef",
@@ -1733,7 +1736,7 @@
                                             "min_checks_before_contradiction": 3
                                         },
                                         "supersedes": null,
-                                        "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+                                        "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere. claim_commitment is a salted hash of the expectations exactly as received; it binds this verdict to what was checked and only the claimant can open it."
                                     },
                                     "canonical_sha256": "1f51ea475a22b4c312eed0f727910c3bb6b2428196cec0755c2909afeafb5e01",
                                     "canonical_url": "https://reseeko.com/v/01JC0000000000000000000001/canonical",
@@ -1756,7 +1759,8 @@
                                             "valid_from": "2026-11-16T00:00:00Z",
                                             "valid_until": null,
                                             "revoked_at": null
-                                        }
+                                        },
+                                        "previous_record_url": null
                                     }
                                 },
                                 "x-example-file": "examples/verdict-record-envelope.json"
@@ -1821,10 +1825,13 @@
                                     "$ref": "#/components/schemas/VerdictRecord"
                                 },
                                 "example": {
-                                    "v": 1,
+                                    "v": 2,
                                     "record_id": "01JC0000000000000000000001",
                                     "issuer": "reseeko.com",
                                     "kid": "fixture-ed25519-1",
+                                    "chain_seq": 1,
+                                    "prev_hash": null,
+                                    "claim_commitment": "8f3b0c6b1c0d8d4b4d2d4c6f1a9e2d7c5b8a0f3e6d9c2b5a8f1e4d7c0b3a6f9e",
                                     "claim_id": "01JC0000000000000000000002",
                                     "source_event_id": "01JC0000000000000000000003",
                                     "tenant_ref": "0123456789abcdef",
@@ -1840,7 +1847,7 @@
                                         "min_checks_before_contradiction": 3
                                     },
                                     "supersedes": null,
-                                    "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere."
+                                    "scope": "Reseeko compared this claim with the records of the tenant's connected stripe account as of observed_at. This attests the published verdict for claim_id only; it does not attest any amount, counterparty or intent stated elsewhere. claim_commitment is a salted hash of the expectations exactly as received; it binds this verdict to what was checked and only the claimant can open it."
                                 },
                                 "x-example-file": "examples/verdict-record.json"
                             }
@@ -2176,7 +2183,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "description": "Open-ended machine-readable explanation of the status; new values can be added at any time. Do not use it to decide whether an action is done: only gate.state verified authorizes that."
                     },
                     "title": {
                         "type": "string"
@@ -2502,17 +2510,18 @@
                     },
                     "provider_object_id": {
                         "type": "string",
-                        "pattern": "^(pi|ch|re)_[A-Za-z0-9]+$",
-                        "maxLength": 255
+                        "pattern": "^(pi|ch|py|re)_[A-Za-z0-9]+$(?![\\s\\S])",
+                        "maxLength": 255,
+                        "description": "Stripe id of the reported object. A payment: its PaymentIntent (pi_) or its Charge (ch_, or py_ for a bank debit or bank transfer; a payment that arrived as a transfer from another Stripe account is never judged on its values). A refund: its Refund (re_)."
                     },
                     "customer_ref": {
                         "type": "string",
                         "maxLength": 255,
-                        "description": "Constrains payment candidates and matches. Ignored for refunds in both candidate selection and successful matching."
+                        "description": "Stripe customer id (cus_ prefix). Constrains payment candidates and matches; with provider_object_id it is checked only when the Stripe object has a customer. Any other value is not used for matching: it is ignored when provider_object_id is supplied, and without provider_object_id the payment claim ends verification_error with reason_code customer_ref_not_stripe_id. Ignored for refunds in both candidate selection and successful matching."
                     },
                     "charge": {
                         "type": "string",
-                        "pattern": "^ch_[A-Za-z0-9]+$",
+                        "pattern": "^ch_[A-Za-z0-9]+$(?![\\s\\S])",
                         "maxLength": 255,
                         "description": "Refund charge association. If both charge and payment_intent are supplied, charge selects the list query and both must match locally, including exact-ID reads."
                     },
@@ -2859,7 +2868,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "description": "Open-ended machine-readable explanation of the status; new values can be added at any time. Do not use it to decide whether an action is done: only gate.state verified authorizes that."
                     },
                     "retry_after_seconds": {
                         "type": [
@@ -3115,6 +3125,165 @@
                 "additionalProperties": false
             },
             "VerdictRecord": {
+                "description": "A signed verdict record, served exactly as it was signed. Records issued since 2026-12-05 are version 2 (VerdictRecordV2: chain_seq, prev_hash and claim_commitment); records issued before are version 1 (VerdictRecordV1).",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/VerdictRecordV2"
+                    },
+                    {
+                        "$ref": "#/components/schemas/VerdictRecordV1"
+                    }
+                ]
+            },
+            "VerdictRecordV2": {
+                "type": "object",
+                "properties": {
+                    "v": {
+                        "const": 2
+                    },
+                    "record_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "issuer": {
+                        "const": "reseeko.com"
+                    },
+                    "kid": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,80}$"
+                    },
+                    "chain_seq": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Position of this record in the issuing tenant's append-only chain, signed."
+                    },
+                    "prev_hash": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "canonical_sha256 of the tenant's previous verdict record (null for the first), signed. A holder of two consecutive records can prove nothing was removed between them."
+                    },
+                    "claim_commitment": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$",
+                        "description": "Salted SHA-256 commitment to the expectations exactly as received (sha256 of RFC 8785 JSON of {\"expected\",\"salt\"}); the opening is available only to the claimant in evidence.json. Attests what was checked, not that it is true."
+                    },
+                    "claim_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "source_event_id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                    },
+                    "tenant_ref": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$"
+                    },
+                    "action_type": {
+                        "enum": [
+                            "payment",
+                            "refund",
+                            "email_sent"
+                        ]
+                    },
+                    "connector": {
+                        "enum": [
+                            "stripe",
+                            "gmail"
+                        ]
+                    },
+                    "verdict": {
+                        "enum": [
+                            "verified",
+                            "contradicted",
+                            "inconclusive",
+                            "verification_error"
+                        ]
+                    },
+                    "reason_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "check_count": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "observed_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "claim_received_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "policy": {
+                        "type": "object",
+                        "properties": {
+                            "settle_window_minutes": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "min_checks_before_contradiction": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "settle_window_minutes",
+                            "min_checks_before_contradiction"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "supersedes": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "scope": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "v",
+                    "record_id",
+                    "issuer",
+                    "kid",
+                    "chain_seq",
+                    "prev_hash",
+                    "claim_commitment",
+                    "claim_id",
+                    "source_event_id",
+                    "tenant_ref",
+                    "action_type",
+                    "connector",
+                    "verdict",
+                    "reason_code",
+                    "check_count",
+                    "observed_at",
+                    "claim_received_at",
+                    "policy",
+                    "supersedes",
+                    "scope"
+                ],
+                "additionalProperties": false
+            },
+            "VerdictRecordV1": {
                 "type": "object",
                 "properties": {
                     "v": {
@@ -3319,6 +3488,14 @@
                             },
                             "key": {
                                 "$ref": "#/components/schemas/VerdictRecordKeyStatus"
+                            },
+                            "previous_record_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "format": "uri",
+                                "description": "Unsigned lookup of the record whose canonical_sha256 equals the signed prev_hash."
                             }
                         },
                         "required": [
@@ -3327,7 +3504,8 @@
                             "superseded_by",
                             "superseded_by_url",
                             "outcome_changed_later",
-                            "key"
+                            "key",
+                            "previous_record_url"
                         ],
                         "additionalProperties": false,
                         "description": "Unsigned live context. A cryptographically valid signature does not make a revoked key trustworthy; evaluate signed observed_at in the half-open key window separately."
