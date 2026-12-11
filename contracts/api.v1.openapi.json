@@ -2510,9 +2510,9 @@
                     },
                     "provider_object_id": {
                         "type": "string",
-                        "pattern": "^(pi|ch|py|re)_[A-Za-z0-9]+$(?![\\s\\S])",
+                        "pattern": "^(pi|ch|py|re|pyr)_[A-Za-z0-9]+$(?![\\s\\S])",
                         "maxLength": 255,
-                        "description": "Stripe id of the reported object. A payment: its PaymentIntent (pi_) or its Charge (ch_, or py_ for a bank debit or bank transfer; a payment that arrived as a transfer from another Stripe account is never judged on its values). A refund: its Refund (re_)."
+                        "description": "Stripe id of the reported object. A payment: its PaymentIntent (pi_) or its Charge (ch_, or py_ for a bank debit or bank transfer; a payment that arrived as a transfer from another Stripe account is never judged on its values). A refund: its Refund (re_, or pyr_ for the refund of a bank payment; the refund of a payment that arrived as a transfer from another Stripe account is never judged on its values either)."
                     },
                     "customer_ref": {
                         "type": "string",
@@ -2521,9 +2521,9 @@
                     },
                     "charge": {
                         "type": "string",
-                        "pattern": "^ch_[A-Za-z0-9]+$(?![\\s\\S])",
+                        "pattern": "^(ch|py)_[A-Za-z0-9]+$(?![\\s\\S])",
                         "maxLength": 255,
-                        "description": "Refund charge association. If both charge and payment_intent are supplied, charge selects the list query and both must match locally, including exact-ID reads."
+                        "description": "Refund charge association: the Charge the refund belongs to (ch_, or py_ for a bank debit or bank transfer). If both charge and payment_intent are supplied, charge selects the list query and both must match locally, including exact-ID reads."
                     },
                     "payment_intent": {
                         "type": "string",

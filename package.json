@@ -1,6 +1,6 @@
 {
   "name": "@reseeko/mcp",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "MCP server for AI agents: verify that a Stripe payment or refund an agent reports really happened, with signed verdict records",
   "keywords": [
     "mcp",

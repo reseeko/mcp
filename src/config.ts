@@ -22,5 +22,5 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(httpTimeoutMs) || httpTimeoutMs < 1 || httpTimeoutMs > 2147483647) {
     throw new Error('RESEEKO_HTTP_TIMEOUT_MS must be an integer from 1 to 2147483647.');
   }
-  return { apiKey, baseUrl: url.origin, httpTimeoutMs, version: '0.1.2' };
+  return { apiKey, baseUrl: url.origin, httpTimeoutMs, version: '0.1.3' };
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-11
+
+- `verify_claim` accepts the `pyr_` Refund id of a bank payment's refund as `provider_object_id` and a `py_` Charge as a refund's `charge` association, as the API does from its release of 2026-12-11 (`test/stripe-ids.test.js`); 0.1.2 refuses both.
+- Contract copy synced with the API (`MoneyExpectations` `provider_object_id` and `charge` patterns and descriptions).
+- No change to the four tools' names, transports or environment variables; the server code is unchanged since 0.1.2 apart from its version string.
+
 ## 0.1.2 — 2026-12-10
 
 - Fixes `get_verdict_record`, which in 0.1.1 answered `schema_mismatch` for every record read since 2026-12-05: the API added `status.previous_record_url` to every envelope (null when there is no previous record) and issues version 2 records (`chain_seq`, `prev_hash`, `claim_commitment`), and the 0.1.1 contract copy allowed neither. The contract now describes `VerdictRecord` as one of `VerdictRecordV2` and `VerdictRecordV1` (records are served exactly as they were signed), and `test/record-versions.test.js` reads both through the tool.
