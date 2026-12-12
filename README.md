@@ -4,6 +4,8 @@ MCP server that lets an AI agent verify that a Stripe payment or refund it repor
 
 Published: `@reseeko/mcp` is on npm (https://www.npmjs.com/package/@reseeko/mcp) and listed in the MCP Registry as `io.github.reseeko/mcp`. Customer-facing setup lives at https://reseeko.com/docs#mcp. Releases from 0.1.1 on are published from GitHub Actions with an npm provenance attestation (`npm view @reseeko/mcp dist.attestations`); see [SECURITY.md](SECURITY.md) for vulnerability reports and what the package does and does not do.
 
+See it work: a two-minute film of a real session with the published package, recorded against the live service on 11 December 2026, with captions and a transcript: https://reseeko.com/videos#mcp.
+
 Reseeko exposes the same REST API gate through four stdio tools:
 
 - `verify_claim`: submit one claim with a literal idempotency key. Acceptance is not verification; this response has no gate.
@@ -12,6 +14,12 @@ Reseeko exposes the same REST API gate through four stdio tools:
 - `get_verdict_record`: retrieve the public historical envelope. This is not a current gate, and the MCP package performs no local cryptographic verification. Its text provides the independent PHP verifier invocation.
 
 Only `state == "verified"` authorizes treating the action as done. Any other state, an absent gate, or an unparseable response means not done.
+
+## Try it on Glama
+
+[![@reseeko/mcp MCP server](https://glama.ai/mcp/servers/reseeko/mcp/badges/score.svg)](https://glama.ai/mcp/servers/reseeko/mcp)
+
+The listing at <https://glama.ai/mcp/servers/reseeko/mcp> shows the four tools and the listing's quality score, and lets you test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector) before installing it; set `RESEEKO_API_KEY` in the inspector's environment, because the server refuses to start without it.
 
 ## Environment
 
