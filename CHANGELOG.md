@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-12
+
+- Each of the four tools now has a description of its own: what it does, when to call it and what it does not do. `verify_claim` submits one claim with a literal idempotency key and does not wait (acceptance is not verification); `get_verdict` reads the current gate once, without waiting or polling; `wait_for_verdict` polls within the bounded budget and returns a still-pending gate at budget end as a normal result; `get_verdict_record` fetches the public signed record, which is historical evidence and not a current gate. Every description still closes with the contract's gate rule, quoted unchanged from `Gate.description`. In 0.1.0 to 0.1.3 that one sentence was the whole description of all four tools, which Glama's Tool Definition Quality Score reported as "all four tools share the exact same description" (Disambiguation 2/5, overall C).
+- The tool-specific text lives in `scripts/schema-model.js`, next to the input schemas it describes, and is bundled into `dist/schemas.json` at build time; the contract copy is untouched (it stays byte-identical to the API's). `test/schema.test.js` checks that the four descriptions match their source, differ from one another, name their own input fields and limits, and end with the contract's gate rule; it fails if they collapse to one text again.
+- `verification_id`, `verdict_record_id` and `max_wait_seconds` carry descriptions (which identifier it is and where it comes from; the default and maximum wait). Validation is unchanged.
+- No change to the tools' names, input or output validation, transports or environment variables; the server code is unchanged since 0.1.2 apart from its version string.
+
 ## 0.1.3 — 2026-12-11
 
 - `verify_claim` accepts the `pyr_` Refund id of a bank payment's refund as `provider_object_id` and a `py_` Charge as a refund's `charge` association, as the API does from its release of 2026-12-11 (`test/stripe-ids.test.js`); 0.1.2 refuses both.

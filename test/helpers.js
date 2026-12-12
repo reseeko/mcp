@@ -18,7 +18,7 @@ export function fixture(name, schema) {
   return validate(schema, JSON.parse(fs.readFileSync(new URL(`../contracts/examples/${name}.json`, import.meta.url))));
 }
 export const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-export const config = baseUrl => ({ baseUrl, apiKey: 'rsko_local_test_not_a_credential', httpTimeoutMs: 15000, version: '0.1.3' });
+export const config = baseUrl => ({ baseUrl, apiKey: 'rsko_local_test_not_a_credential', httpTimeoutMs: 15000, version: '0.1.4' });
 export function detail(state = 'pending', changes = {}) {
   const body = fixture('claim-detail', 'ClaimDetail');
   Object.assign(body.gate, { state, retry_after_seconds: state === 'pending' ? 1 : null, reason: state === 'unverifiable' ? 'deadline_elapsed' : null }, changes);
