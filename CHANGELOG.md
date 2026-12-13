@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — 2026-12-14
+
+A hardening release. Two behaviours change, which is why the minor version moves.
+
+- **`RESEEKO_BASE_URL` accepts only `https://reseeko.com` or a loopback address.** Earlier versions accepted any HTTPS origin, so a launch configuration copied from an untrusted page could make the server send the API key to another host. A setup that pointed the server at another HTTPS host now fails at startup with `RESEEKO_BASE_URL must be https://reseeko.com or a loopback origin.`; no other host has ever served this API.
+- **A tool input that contains a credential is refused.** Known formats (Reseeko, Stripe, Anthropic, `sk-` keys in the OpenAI style, Google, AWS, GitHub, npm and Slack keys and tokens, JSON Web Tokens, private-key blocks) and this server's own key are recognised anywhere in the input; the result is `invalid_input`, names the kind without repeating it, and nothing is sent. The `verify_claim` description says so.
+- **Free text from the API is masked before it reaches the model.** In a claim's `title` and an error's `message`, the same formats and bare random tokens of 32 characters or more become `[redacted]` (`src/redact.ts`). The random-token pass is a heuristic with stated limits (README, "Credentials in claims"). Identifiers, timestamps, the gate and public verdict records are unchanged.
+- **The server's own key is replaced in everything it emits**, at the one point every tool result and progress note passes. `test/packed.test.js` asserts that no credential fixture appears in any stdout frame of any session of the installed archive.
+- **The package carries its lockfile.** The archive includes `npm-shrinkwrap.json`, a copy of the repository's `package-lock.json` made at pack time, so an install from the registry resolves the dependency versions the release was tested with. A fix in a dependency therefore arrives with a new release of this package.
+- **Release workflow.** The archive is built, tested and packed by a job with no publishing identity; a second job, which installs nothing and checks out nothing, verifies its digest and publishes that file. `scripts/pack-release.js` refuses an archive that is not byte-identical to the one the tests drove. Actions are pinned to commits, dependencies are installed without install scripts, and CI rehearses the hand-off between the two jobs on every push.
+- No change to the four tools' names, input and output schemas, transports or the other environment variables.
+
 ## 0.1.4 — 2026-12-12
 
 - Each of the four tools now has a description of its own: what it does, when to call it and what it does not do. `verify_claim` submits one claim with a literal idempotency key and does not wait (acceptance is not verification); `get_verdict` reads the current gate once, without waiting or polling; `wait_for_verdict` polls within the bounded budget and returns a still-pending gate at budget end as a normal result; `get_verdict_record` fetches the public signed record, which is historical evidence and not a current gate. Every description still closes with the contract's gate rule, quoted unchanged from `Gate.description`. In 0.1.0 to 0.1.3 that one sentence was the whole description of all four tools, which Glama's Tool Definition Quality Score reported as "all four tools share the exact same description" (Disambiguation 2/5, overall C).

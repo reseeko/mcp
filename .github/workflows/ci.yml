@@ -1,6 +1,12 @@
 # Runs the release gate on every push and pull request: build, the full
-# node:test suite (including the packed-tarball smoke test) and the dependency
-# audit. Read-only: no publishing, no secrets.
+# node:test suite (including the packed-tarball smoke test), the dependency
+# audit, and a rehearsal of the release hand-off (pack, pass the archive to a
+# second job, check its digest and read server.json out of it), so the two-job
+# shape of publish.yml is exercised on every push, not first on a release tag.
+# Read-only: nothing is published and no job holds a secret or a publishing
+# identity. `npm publish --dry-run` is deliberately not part of it: npm checks
+# the registry for the version even in a dry run and refuses one that is already
+# published, which is the normal state of this branch between releases.
 
 name: CI
 
@@ -14,22 +20,66 @@ permissions:
 
 jobs:
   gate:
-    name: Build, test, audit
+    name: Build, test, audit, pack
     runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.pack.outputs.archive }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 'lts/*'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (no install scripts)
+        run: npm ci --ignore-scripts
 
       - name: Test (builds first)
         run: npm test
 
       - name: Audit
         run: npm audit --audit-level=low
+
+      - name: Pack the archive the tests drove
+        id: pack
+        run: node scripts/pack-release.js
+
+      - name: Hand the archive to the rehearsal job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ steps.pack.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 3
+
+  rehearse-handoff:
+    name: Rehearse the hand-off to the publish job (no identity, nothing published)
+    needs: gate
+    runs-on: ubuntu-latest
+    env:
+      ARCHIVE: ${{ needs.gate.outputs.archive }}
+      ARCHIVE_SHA256: ${{ needs.gate.outputs.sha256 }}
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 'lts/*'
+
+      - name: Fetch the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+
+      - name: The archive is the one the gate job packed
+        run: |
+          set -euo pipefail
+          test -n "$ARCHIVE" -a -n "$ARCHIVE_SHA256"
+          echo "$ARCHIVE_SHA256  $ARCHIVE" | sha256sum --check --strict -
+          tar -xzf "$ARCHIVE" --strip-components=1 package/server.json package/package.json package/npm-shrinkwrap.json
+          test "$(node -p 'require("./package.json").version')" = "$(node -p 'require("./server.json").version')"
+          test "$(node -p 'require("./npm-shrinkwrap.json").version')" = "$(node -p 'require("./package.json").version')"

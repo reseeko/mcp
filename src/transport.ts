@@ -1,6 +1,7 @@
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Config } from './config.js';
+import { mask, maskFreeText } from './redact.js';
 
 export type Json = Record<string, any>;
 export type Kind = 'transport' | 'auth' | 'not_found' | 'conflict' | 'validation' | 'rate_limited' | 'server' | 'timeout' | 'schema_mismatch' | 'invalid_input';
@@ -44,12 +45,14 @@ export function createTransport(config: Config, schemas: Record<string, Json>) {
         const kind: Kind = status === 401 || status === 403 ? 'auth' : status === 404 ? 'not_found' : status === 409 ? 'conflict' : status === 422 ? 'validation' : status === 429 ? 'rate_limited' : status >= 500 ? 'server' : 'transport';
         const candidates = status === 401 ? ['Unauthorized'] : status === 403 ? ['OperationDenied', 'MessageError'] : status === 404 ? ['MessageError'] : status === 409 ? ['ClaimConflict'] : status === 422 ? ['ValidationError', 'UnsupportedSchema', 'MessageError'] : status === 429 ? ['Throttled'] : status === 503 ? ['Unavailable'] : [];
         const known = candidates.some(name => checks[name](body));
-        return { error: { kind, http_status: status, message: known ? (body as Json).message : 'The API request failed.', ...(status === 429 ? { retry_after_seconds: retryAfter(response.headers.get('retry-after')) } : {}) } };
+        return { error: { kind, http_status: status, message: known ? mask((body as Json).message, config.apiKey) : 'The API request failed.', ...(status === 429 ? { retry_after_seconds: retryAfter(response.headers.get('retry-after')) } : {}) } };
       }
       if ((authenticated && response.headers.get('reseeko-schema') !== '1') || !checks[schema](body)) {
         return { error: { kind: 'schema_mismatch', http_status: response.status, message: 'The API response did not match the supported schema.' } };
       }
-      return { body: body as Json, status: response.status };
+      // Free text the API relays (a claim title, an error message) is masked here; a public
+      // verdict record carries neither and is returned as it was signed.
+      return { body: authenticated ? maskFreeText(body as Json, config.apiKey) : body as Json, status: response.status };
     } catch {
       options.signal?.throwIfAborted();
       options.budgetSignal?.throwIfAborted();

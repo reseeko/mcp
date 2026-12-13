@@ -28,10 +28,20 @@ Node.js 22 or newer is required.
 | Variable | Meaning |
 |---|---|
 | `RESEEKO_API_KEY` | Required, starts with `rsko_`, at most 256 bytes. This startup check is not authentication; the API establishes authentication. Obtain the key in Settings → API & Zapier. |
-| `RESEEKO_BASE_URL` | Defaults to `https://reseeko.com`. HTTPS origin only, except loopback HTTP (`127.0.0.1`, `localhost`, `[::1]`) for local testing. No URL credentials, path, query or fragment. |
+| `RESEEKO_BASE_URL` | Defaults to `https://reseeko.com`, the only origin accepted apart from a loopback address (`127.0.0.1`, `localhost`, `[::1]`) for local testing. Any other host is refused at startup, so the key is sent nowhere else. No URL credentials, path, query or fragment. |
 | `RESEEKO_HTTP_TIMEOUT_MS` | Per-request header-and-body timeout. Default 15000; positive integer up to 2147483647. |
 
 Public `/v/*` requests never carry the key. Both HTTP helpers request JSON. stdout is reserved for MCP; startup diagnostics go to stderr without credential values.
+
+## Credentials in claims
+
+Credential-shaped text is kept out of both directions.
+
+- **Input.** A tool input that contains a known credential format anywhere in it is refused: Reseeko, Stripe (secret, restricted, webhook and client secrets), Anthropic, `sk-` keys in the OpenAI style, Google, AWS, GitHub, npm and Slack keys and tokens, JSON Web Tokens, private-key blocks, and this server's own key. The result is `invalid_input`, it names the kind of credential without repeating it, and nothing is sent to the API.
+- **Output.** In what the API returns, a claim's `title` and an error's `message` are free text. The same formats, and bare random tokens of 32 characters or more, are replaced by `[redacted]` in those two fields before the result reaches the model. Identifiers, timestamps, the gate and a public verdict record are returned as they came; a UUID, a provider object id such as `pi_...` and ordinary words are left alone.
+- **This server's own key** is replaced in everything the server emits, tool results and progress notes alike.
+
+The random-token pass is a heuristic. It does not find short or dictionary-like secrets, and it can replace a long identifier that mixes letters and digits heavily. Treat it as a second layer, not a guarantee: keep credentials out of claim titles in the first place.
 
 ## Client launch examples
 
@@ -60,6 +70,8 @@ claude mcp add reseeko --env RESEEKO_API_KEY=rsko_REPLACE_FROM_SETTINGS -- npx -
 
 Replace the placeholder locally; do not commit keys. Structurally tested fixtures are in `examples/`; these checks do not claim that the three desktop clients were launched.
 
+The examples run the latest published version. To stay on a version you have reviewed, name it: `npx -y @reseeko/mcp@0.2.0`. From 0.2.0 the package carries its lockfile (`npm-shrinkwrap.json`), so an install from the registry, `npx` included, resolves the dependency versions that release was tested with, not the newest ones that match each range. `npm view @reseeko/mcp@0.2.0 dist.attestations` shows where a version was built.
+
 **Client timeouts must exceed the requested wait budget.** SDK integration callers use both `timeout` and `maxTotalTimeout` equal to `(max_wait_seconds + 5) * 1000` milliseconds. Do not rely on progress notifications resetting client timeouts. Supply `_meta.progressToken` to receive progress. Cancellation aborts fetch/body reads or sleeps, with no subsequent result or progress. The tested SDK 1.32.2 negotiated protocol 2025-11-25; no newer protocol conformance is claimed.
 
 ## Deliberate submission subset
@@ -81,8 +93,10 @@ npm pack
 npm audit
 ```
 
-`npm test` builds first, runs all source controls, packs the package, installs the actual archive in a fresh scratch directory, then initializes a real SDK stdio client, lists tools before calls, and exercises all four tools and wait-loop branches. It checks every raw stdout frame, outgoing headers, output-schema unions, progress and cancellation. The fake API uses canonical contract examples and contract-validated state variants; deliberately malformed responses exercise rejection. This is contract integration, not live Laravel end-to-end testing. Runtime schemas are bundled in `dist/`; the installed package has no source or contracts directory.
+`npm test` builds first, runs all source controls, packs the package (packing copies `package-lock.json` into the archive as `npm-shrinkwrap.json` and removes the copy afterwards), installs the actual archive in a fresh scratch directory, then initializes a real SDK stdio client, lists tools before calls, and exercises all four tools and wait-loop branches. It checks every raw stdout frame, outgoing headers, output-schema unions, progress and cancellation, and that no credential fixture, the server's own key included, appears in any stdout frame of any session. The fake API uses canonical contract examples and contract-validated state variants; deliberately malformed responses exercise rejection. This is contract integration, not live Laravel end-to-end testing. Runtime schemas are bundled in `dist/`; the installed package has no source or contracts directory.
 
 The scratch installation is offline: its lockfile is derived from this repository's lockfile (the packed tarball plus every runtime dependency at its locked version), so `npm ci --offline` needs only the tarballs the repository's own `npm ci` already cached and resolves identically on a cold CI runner. No external API is contacted by tests; loopback HTTP is intentional. `npm test` refreshes pack metadata, scratch smoke and negotiated-protocol wire evidence under `evidence/`. To capture the complete test transcript, run `npm test > evidence/npm-test.log 2>&1` and check its exit status. Registry metadata is checked against the pinned schema and its recorded SHA-256; launch fixtures are structural tests, not live desktop-client tests.
 
-Version 0.1.0 was published on 2026-11-28 by hand following this procedure. From 0.1.1 on, a release is a tag: set the same version in `package.json`, `package-lock.json`, `server.json` (both fields) and `src/config.ts`, add a CHANGELOG entry, commit, then push an annotated tag `x.y.z`. `.github/workflows/publish.yml` checks that the tag equals the committed version, runs the full gate, publishes to npm with a provenance attestation through Trusted Publishing, waits until the registry serves the version, and then lists it in the MCP Registry through `mcp-publisher login github-oidc` and `mcp-publisher publish`. No publishing token is stored anywhere. See `ops/mcp-publish.md` in the repository for the release prerequisites.
+npm honours a lockfile shipped inside a package only for a version the registry has flagged as carrying one, so installing the archive file locally does not exercise it. After a release, `npm view @reseeko/mcp@x.y.z _hasShrinkwrap` must print `true`, and a fresh `npm install @reseeko/mcp@x.y.z` must resolve the versions in `package-lock.json`.
+
+Version 0.1.0 was published on 2026-11-28 by hand following this procedure. From 0.1.1 on, a release is a tag: set the same version in `package.json`, `package-lock.json`, `server.json` (both fields) and `src/config.ts`, add a CHANGELOG entry, commit, then push an annotated tag `x.y.z`. `.github/workflows/publish.yml` runs two jobs. The first has no publishing identity: it checks that the tag equals the committed version, runs the full gate and packs the archive, refusing an archive that differs from the one the tests drove. The second installs no dependencies and checks out no code: it verifies the archive's digest and publishes that file to npm with a provenance attestation through Trusted Publishing, waits until the registry serves the version, and then lists it in the MCP Registry through `mcp-publisher login github-oidc` and `mcp-publisher publish`. No publishing token is stored anywhere. See `ops/mcp-publish.md` in the repository for the release prerequisites.

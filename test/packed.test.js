@@ -8,11 +8,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { JSONRPCMessageSchema, ProgressNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
-import { fake, schemas, fixture, detail, id, validate, assertResult, ajv } from './helpers.js';
+import { fake, schemas, fixture, detail, id, validate, assertResult, ajv, credentials, bareTokens, identifiers } from './helpers.js';
 
 const root = new URL('../', import.meta.url).pathname;
 const input = { action_type: 'payment', title: 'Packed test', idempotency_key: ' literal key ', expectations: { amount_minor: 0, currency: 'USD' } };
 const names = ['verify_claim', 'get_verdict', 'wait_for_verdict', 'get_verdict_record'];
+const KEY = 'rsko_packed_fixture';
 const argsFor = name => name === 'verify_claim' ? input : name === 'get_verdict_record' ? { verdict_record_id: id } : { verification_id: id, ...(name === 'wait_for_verdict' ? { max_wait_seconds: 1 } : {}) };
 const evidence = (name, text) => { fs.mkdirSync(path.join(root, 'evidence'), { recursive: true }); fs.writeFileSync(path.join(root, 'evidence', name), text); };
 
@@ -20,14 +21,18 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'reseeko-mcp-packed-'));
   const wireLog = []; const smoke = []; let sessions = 0;
   t.after(() => {
-    evidence('packed-stdio-wire.jsonl', wireLog.map(x => JSON.stringify(x)).join('\n') + '\n');
+    // The wire evidence is a tracked file: the credential fixtures the client sent are written
+    // as named placeholders, so nothing credential-shaped is stored (or flagged by a scanner).
+    const stored = Object.entries(credentials).reduce((text, [label, secret]) => text.replaceAll(secret, `<fixture: ${label}>`), wireLog.map(x => JSON.stringify(x)).join('\n') + '\n');
+    for (const secret of [...Object.values(credentials), ...bareTokens]) assert.equal(stored.includes(secret), false, 'a credential fixture reached the evidence file');
+    evidence('packed-stdio-wire.jsonl', stored);
     evidence('scratch-install-smoke.log', smoke.join('\n') + `\nSDK sessions: ${sessions}\n`);
     fs.rmSync(scratch, { recursive: true, force: true });
   });
   const pack = JSON.parse(execFileSync('npm', ['pack', '--json', '--silent', '--pack-destination', scratch], { cwd: root, encoding: 'utf8' }))[0];
   evidence('npm-pack.json', JSON.stringify(pack, null, 2) + '\n');
   assert.ok(pack.files.some(f => f.path === 'dist/schemas.json'));
-  for (const f of pack.files) assert.match(f.path, /^(dist\/|package\.json$|server\.json$|README\.md$|LICENSE$)/);
+  for (const f of pack.files) assert.match(f.path, /^(dist\/|package\.json$|server\.json$|README\.md$|LICENSE$|npm-shrinkwrap\.json$)/);
   // The scratch project carries a lockfile derived from this repository's: the
   // packed tarball plus every runtime entry at its locked version and integrity.
   // `npm ci --offline` then needs only the tarballs `npm ci` already cached, not
@@ -46,6 +51,10 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
   assert.equal(fs.realpathSync(bin), path.join(installed, 'dist/cli.js'));
   assert.equal(fs.existsSync(path.join(installed, 'contracts')), false);
   assert.equal(fs.existsSync(path.join(installed, 'src')), false);
+  // The tarball carries the repository lockfile as npm-shrinkwrap.json, the one lockfile npm
+  // honours inside an installed package; packing leaves no copy behind in the repository.
+  assert.deepEqual(fs.readFileSync(path.join(installed, 'npm-shrinkwrap.json')), fs.readFileSync(path.join(root, 'package-lock.json')));
+  assert.equal(fs.existsSync(path.join(root, 'npm-shrinkwrap.json')), false);
   const sdk = JSON.parse(fs.readFileSync(path.join(scratch, 'node_modules/@modelcontextprotocol/sdk/package.json'))).version;
   assert.equal(sdk, lock.packages['node_modules/@modelcontextprotocol/sdk'].version);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(installed, 'dist/schemas.json'))), schemas);
@@ -53,7 +62,7 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
 
   async function connect(st, f, timeout = 15000) {
     const wire = []; const sent = []; const chunks = []; const errors = []; let stderr = '';
-    const transport = new StdioClientTransport({ command: bin, cwd: scratch, env: { RESEEKO_API_KEY: 'rsko_packed_fixture', RESEEKO_BASE_URL: f.url, RESEEKO_HTTP_TIMEOUT_MS: String(timeout) }, stderr: 'pipe' });
+    const transport = new StdioClientTransport({ command: bin, cwd: scratch, env: { RESEEKO_API_KEY: KEY, RESEEKO_BASE_URL: f.url, RESEEKO_HTTP_TIMEOUT_MS: String(timeout) }, stderr: 'pipe' });
     const start = transport.start.bind(transport);
     transport.start = async () => {
       // SDK 1.32.2 owns this child; capture raw chunks as well as parsed messages.
@@ -77,14 +86,16 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
       const messages = lines.map(line => JSONRPCMessageSchema.parse(JSON.parse(line)));
       assert.deepEqual(messages, wire, 'every stdout byte belongs to a parsed JSON-RPC message');
       assert.equal(stderr, ''); assert.deepEqual(errors, []);
+      // Every session of this file, whatever it exercises: no credential in any stdout frame.
+      for (const secret of [KEY, ...Object.values(credentials)]) assert.equal(raw.includes(secret), false, 'a credential reached stdout');
       const listId = sent.find(m => m.method === 'tools/list')?.id;
       for (const m of sent) wireLog.push({ case: st.name, session, direction: 'client-to-server', message: m });
       for (const m of messages) if (session === 1 || m.id !== listId) wireLog.push({ case: st.name, session, direction: 'server-to-client', message: m });
       smoke.push(`${st.name}: stdout ${Buffer.byteLength(raw)} bytes, ${messages.length} JSON-RPC frames; no stderr/protocol errors`);
       for (const call of f.calls) {
         assert.equal(call.headers.accept, 'application/json');
-        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.1.4');
-        assert.equal(call.headers.authorization, call.url.startsWith('/v/') ? undefined : 'Bearer rsko_packed_fixture');
+        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.2.0');
+        assert.equal(call.headers.authorization, call.url.startsWith('/v/') ? undefined : `Bearer ${KEY}`);
         if (call.body) validate('ClaimInput', call.body);
       }
     });
@@ -259,5 +270,44 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
       if (phase === 'fetch') assert.ok(f.calls[0].closed);
     });
   }
+  await t.test('packed: a credential in the tool input is refused before any request and is not echoed', async st => {
+    const f = await fake(st, [{ body: fixture('claim-created', 'ClaimProjection'), status: 201 }]); const { call } = await connect(st, f);
+    for (const [label, secret] of [["this server's own API key", KEY], ...Object.entries(credentials)]) {
+      for (const args of [{ ...input, title: `Receipt ${secret}` }, { ...input, expectations: { ...input.expectations, customer_ref: secret } }, { action_type: 'email_sent', title: 'Notice', idempotency_key: 'k', expectations: { to: 'test@example.test', subject: `Your key ${secret}` } }]) {
+        const { result } = await call('verify_claim', args);
+        assert.deepEqual(result.structuredContent.error, { kind: 'invalid_input', message: `The tool input contains what looks like ${label}. Nothing was sent. Remove it and try again.` });
+        assert.equal(JSON.stringify(result).includes(secret), false);
+      }
+    }
+    assert.equal(f.calls.length, 0);
+  });
+  await t.test('packed: credentials the API returns in a title are masked; identifiers and the rest of the claim are not', async st => {
+    const titled = title => { const body = detail('verified'); body.title = title; return validate('ClaimDetail', body); };
+    const secrets = [KEY, ...Object.values(credentials), ...bareTokens]; const kept = `Order ${identifiers.join(' ')}`;
+    const f = await fake(st, [...secrets.map(secret => ({ body: titled(`Receipt ${secret} filed`) })), { body: titled(kept) }]); const { call } = await connect(st, f);
+    for (const secret of secrets) {
+      const { result } = await call('get_verdict');
+      assert.equal(result.isError, false); assert.deepEqual(result.structuredContent, titled('Receipt [redacted] filed'), secret);
+    }
+    assert.deepEqual((await call('get_verdict')).result.structuredContent, titled(kept));
+    assert.equal(f.calls.length, secrets.length + 1);
+  });
+  await t.test('packed: a credential in a known API error message is masked', async st => {
+    // Of the API's error bodies, only these two carry a message that is not a fixed sentence.
+    for (const [status, name, schema] of [[422, 'validation-error', 'ValidationError'], [404, 'message-error', 'MessageError']]) {
+      const body = validate(schema, { ...fixture(name, schema), message: `The value ${credentials['a Stripe key']} is not accepted.` });
+      const { result } = await run(st, 'verify_claim', [{ body, status, public: true }]);
+      assert.equal(result.structuredContent.error.message, 'The value [redacted] is not accepted.');
+      assert.equal(result.content[0].text, 'Not confirmed. Do not report this action as done.\nThe value [redacted] is not accepted.');
+    }
+  });
+  await t.test("packed: this server's key reflected in any field of a response never reaches the client", async st => {
+    const body = detail('unverifiable'); body.reason_code = `echo ${KEY}`; body.gate.reason = `echo ${KEY}`; validate('ClaimDetail', body);
+    for (const name of ['get_verdict', 'wait_for_verdict']) {
+      const { result } = await run(st, name, [{ body }]);
+      assert.equal(result.structuredContent.reason_code, 'echo [redacted]'); assert.equal(result.structuredContent.gate.reason, 'echo [redacted]');
+      assert.equal(result.content[0].text, 'Claim unverifiable. Do not report this action as done (reason: echo [redacted]).');
+    }
+  });
   console.log(`Packed installed SDK ${sdk}; negotiated protocol 2025-11-25; ${sessions} stdio sessions.`);
 });

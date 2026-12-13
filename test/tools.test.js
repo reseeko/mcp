@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fake, config, schemas, fixture, detail, id, assertResult } from './helpers.js';
+import { fake, config, schemas, fixture, detail, id, assertResult, credentials, bareTokens } from './helpers.js';
 const load = () => import('../dist/tools.js');
 const input = { action_type: 'payment', title: 'Test', idempotency_key: ' literal key ', expectations: { amount_minor: 0, currency: 'USD' } };
 for (const [status, example] of [[201,'claim-created'],[200,'claim-created'],[202,'claim-paused']]) {
@@ -63,3 +63,22 @@ for (const tool of ['verify_claim','get_verdict','get_verdict_record']) {
     });
   }
 }
+test('verify_claim refuses a credential in its input before any request and does not echo it', async t => {
+  const f = await fake(t, [{ status: 201, body: fixture('claim-created', 'ClaimProjection') }]); const { createTools } = await load();
+  const handler = createTools(config(f.url), schemas);
+  for (const [label, secret] of [["this server's own API key", config(f.url).apiKey], ...Object.entries(credentials)]) {
+    for (const args of [{ ...input, title: `Receipt ${secret}` }, { ...input, expectations: { ...input.expectations, customer_ref: secret } }]) {
+      const result = await handler.call('verify_claim', args);
+      assertResult('verify_claim', result); assert.equal(result.isError, true);
+      assert.deepEqual(result.structuredContent.error, { kind: 'invalid_input', message: `The tool input contains what looks like ${label}. Nothing was sent. Remove it and try again.` });
+      assert.equal(JSON.stringify(result).includes(secret), false);
+    }
+  }
+  assert.equal(f.calls.length, 0);
+});
+test('a random-looking token with no known credential prefix is not a reason to refuse input', async t => {
+  const body = fixture('claim-created', 'ClaimProjection'); const f = await fake(t, [{ status: 201, body }]); const { createTools } = await load();
+  const handler = createTools(config(f.url), schemas);
+  for (const token of bareTokens) assert.equal((await handler.call('verify_claim', { ...input, title: `Order ${token}` })).isError, false);
+  assert.equal(f.calls.length, bareTokens.length);
+});

@@ -1,6 +1,6 @@
 {
   "name": "@reseeko/mcp",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "MCP server for AI agents: verify that a Stripe payment or refund an agent reports really happened, with signed verdict records",
   "keywords": [
     "mcp",
@@ -27,12 +27,14 @@
   "files": [
     "dist",
     "server.json",
-    "README.md"
+    "README.md",
+    "npm-shrinkwrap.json"
   ],
   "scripts": {
     "build": "tsc && node scripts/build-schemas.js",
     "test": "npm run build && node --test --test-concurrency=1 test/*.test.js",
-    "prepack": "npm run build"
+    "prepack": "npm run build && node scripts/shrinkwrap.js write",
+    "postpack": "node scripts/shrinkwrap.js clean"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

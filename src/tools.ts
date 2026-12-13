@@ -1,5 +1,6 @@
 import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { Config } from './config.js';
+import { credentialIn, withoutKey } from './redact.js';
 import { waitForVerdict } from './wait.js';
 import { createTransport, validator, type Json, type ToolFailure } from './transport.js';
 
@@ -52,7 +53,15 @@ export function createTools(config: Config, schemas: Schemas) {
       const input = inputs.get(name);
       if (!input) throw new McpError(-32602, 'Unknown tool');
       context.signal?.throwIfAborted();
-      let result = input(args) ? await execute(name, args, context) : failure({ kind: 'invalid_input', message: 'The tool input did not match its schema.' });
+      // Everything this server emits for a call (the result and any progress note) leaves
+      // through here with its own key replaced, whatever the API returned.
+      const progress = context.progress;
+      const guarded: Context = progress ? { ...context, progress: value => progress(withoutKey(value, config.apiKey)) } : context;
+      const valid = input(args);
+      const credential = valid ? credentialIn(args, config.apiKey) : null;
+      let result = !valid ? failure({ kind: 'invalid_input', message: 'The tool input did not match its schema.' })
+        : credential ? failure({ kind: 'invalid_input', message: `The tool input contains what looks like ${credential}. Nothing was sent. Remove it and try again.` })
+        : withoutKey(await execute(name, args, guarded), config.apiKey);
       context.signal?.throwIfAborted();
       if (!outputs.get(name)!(result.structuredContent)) result = failure({ kind: 'schema_mismatch', message: 'The API response did not match the supported schema.' });
       return result;

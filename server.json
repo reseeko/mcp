@@ -8,12 +8,12 @@
     "url": "https://github.com/reseeko/mcp",
     "source": "github"
   },
-  "version": "0.1.4",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@reseeko/mcp",
-      "version": "0.1.4",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },
@@ -26,7 +26,7 @@
         },
         {
           "name": "RESEEKO_BASE_URL",
-          "description": "HTTPS API origin; loopback HTTP is supported for local tests.",
+          "description": "Leave at the default. Only https://reseeko.com is accepted, plus a loopback address for local tests.",
           "isRequired": false,
           "default": "https://reseeko.com"
         }
