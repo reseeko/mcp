@@ -1,0 +1,68 @@
+# Lists a version that npm already serves in the official MCP Registry. Run it by
+# hand (Actions -> "MCP Registry listing" -> Run workflow) when a release reached
+# npm and its registry step did not finish. It publishes nothing to npm: it takes
+# server.json from the archive npm serves, so the listing describes that archive.
+name: MCP Registry listing
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version of @reseeko/mcp that npm already serves, e.g. 0.2.0'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  list:
+    name: List the published version in the MCP Registry
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.21
+      VERSION: ${{ inputs.version }}
+
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 'lts/*'
+
+      - name: Take server.json from the archive npm serves
+        run: |
+          set -euo pipefail
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          npm pack "@reseeko/mcp@${VERSION}" --ignore-scripts
+          tar -xzf "reseeko-mcp-${VERSION}.tgz" --strip-components=1 package/server.json
+          test "$VERSION" = "$(node -p 'require("./server.json").version')"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to the MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+      - name: Publish to the MCP Registry
+        run: ./mcp-publisher publish

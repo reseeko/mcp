@@ -119,14 +119,28 @@ jobs:
           test "$tag" = "$(node -p 'require("./package.json").version')" -a "$tag" = "$(node -p 'require("./server.json").version')"
           rm -f package.json
 
+      # Safe to run again: when the registry already serves this version with the
+      # digest of this very archive, an earlier attempt published it and only the
+      # later steps are left. Any other digest under the same version stops the job.
       - name: Publish to npm with provenance (the archive, no package scripts)
-        run: npm publish "./$ARCHIVE" --access public --provenance --ignore-scripts
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          ours="sha512-$(openssl dgst -sha512 -binary "$ARCHIVE" | base64 -w0)"
+          theirs="$(npm view "@reseeko/mcp@${tag}" dist.integrity 2>/dev/null || true)"
+          if [ -n "$theirs" ]; then
+            test "$theirs" = "$ours" || { echo "npm serves @reseeko/mcp@${tag} with another digest"; exit 1; }
+            echo "npm already serves this archive as @reseeko/mcp@${tag}; not publishing again"
+            exit 0
+          fi
+          npm publish "./$ARCHIVE" --access public --provenance --ignore-scripts
 
       - name: Wait for the npm registry to serve the version
         run: |
           set -euo pipefail
           tag="${GITHUB_REF#refs/tags/}"
-          for i in $(seq 1 30); do
+          # Up to 20 minutes: 0.2.0 was accepted at once and served only after more than five.
+          for i in $(seq 1 120); do
             if [ "$(npm view "@reseeko/mcp@${tag}" version 2>/dev/null || true)" = "$tag" ]; then exit 0; fi
             sleep 10
           done
