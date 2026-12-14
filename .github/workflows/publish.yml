@@ -139,9 +139,11 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF#refs/tags/}"
-          # Up to 20 minutes: 0.2.0 was accepted at once and served only after more than five.
+          # Up to 20 minutes, and the archive itself must be served: 0.2.0 was accepted
+          # at once, listed after five minutes and downloadable only after ten.
           for i in $(seq 1 120); do
-            if [ "$(npm view "@reseeko/mcp@${tag}" version 2>/dev/null || true)" = "$tag" ]; then exit 0; fi
+            if [ "$(npm view "@reseeko/mcp@${tag}" version 2>/dev/null || true)" = "$tag" ] \
+               && curl --fail --silent --head --output /dev/null "https://registry.npmjs.org/@reseeko/mcp/-/mcp-${tag}.tgz"; then exit 0; fi
             sleep 10
           done
           echo "npm did not serve @reseeko/mcp@${tag} in time"; exit 1
