@@ -53,7 +53,29 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
   assert.equal(fs.existsSync(path.join(installed, 'src')), false);
   // The tarball carries the repository lockfile as npm-shrinkwrap.json, the one lockfile npm
   // honours inside an installed package; packing leaves no copy behind in the repository.
-  assert.deepEqual(fs.readFileSync(path.join(installed, 'npm-shrinkwrap.json')), fs.readFileSync(path.join(root, 'package-lock.json')));
+  // It is the lockfile without the entries npm marks `dev`: every other entry is unchanged, and
+  // every dependency a shipped entry names resolves to a shipped entry, so nothing an install
+  // needs falls back to a range. 0.2.0 shipped the dev entries too, and npm installed them.
+  const shippedLock = JSON.parse(fs.readFileSync(path.join(installed, 'npm-shrinkwrap.json'), 'utf8'));
+  const devOnly = Object.keys(lock.packages).filter(key => lock.packages[key].dev === true);
+  assert.ok(devOnly.length > 0);
+  assert.deepEqual(shippedLock, { ...lock, packages: Object.fromEntries(Object.entries(lock.packages).filter(([key]) => !devOnly.includes(key))) });
+  for (const [key, entry] of Object.entries(shippedLock.packages)) {
+    if (key === '') continue;
+    assert.notEqual(entry.dev, true, key);
+    for (const name of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies })) {
+      let at = key;
+      let found = false;
+      for (;;) {
+        if (shippedLock.packages[`${at}/node_modules/${name}`]) { found = true; break; }
+        const up = at.lastIndexOf('/node_modules/');
+        if (up < 0) break;
+        at = at.slice(0, up);
+      }
+      assert.ok(found || shippedLock.packages[`node_modules/${name}`], `${key} needs ${name}`);
+    }
+  }
+  for (const name of Object.keys(shippedLock.packages[''].dependencies)) assert.ok(shippedLock.packages[`node_modules/${name}`], name);
   assert.equal(fs.existsSync(path.join(root, 'npm-shrinkwrap.json')), false);
   const sdk = JSON.parse(fs.readFileSync(path.join(scratch, 'node_modules/@modelcontextprotocol/sdk/package.json'))).version;
   assert.equal(sdk, lock.packages['node_modules/@modelcontextprotocol/sdk'].version);
@@ -94,7 +116,7 @@ test('packed tarball: standalone installed bin contract integration', { timeout:
       smoke.push(`${st.name}: stdout ${Buffer.byteLength(raw)} bytes, ${messages.length} JSON-RPC frames; no stderr/protocol errors`);
       for (const call of f.calls) {
         assert.equal(call.headers.accept, 'application/json');
-        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.2.0');
+        assert.equal(call.headers['user-agent'], 'reseeko-mcp/0.2.1');
         assert.equal(call.headers.authorization, call.url.startsWith('/v/') ? undefined : `Bearer ${KEY}`);
         if (call.body) validate('ClaimInput', call.body);
       }

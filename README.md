@@ -70,7 +70,7 @@ claude mcp add reseeko --env RESEEKO_API_KEY=rsko_REPLACE_FROM_SETTINGS -- npx -
 
 Replace the placeholder locally; do not commit keys. Structurally tested fixtures are in `examples/`; these checks do not claim that the three desktop clients were launched.
 
-The examples run the latest published version. To stay on a version you have reviewed, name it: `npx -y @reseeko/mcp@0.2.0`. From 0.2.0 the package carries its lockfile (`npm-shrinkwrap.json`), so an install from the registry, `npx` included, resolves the dependency versions that release was tested with, not the newest ones that match each range. `npm view @reseeko/mcp@0.2.0 dist.attestations` shows where a version was built.
+The examples run the latest published version. To stay on a version you have reviewed, name it: `npx -y @reseeko/mcp@0.2.1`. From 0.2.0 the package carries its lockfile (`npm-shrinkwrap.json`), without the entries only this repository's build needs, so an install from the registry, `npx` included, resolves the dependency versions that release was tested with, not the newest ones that match each range. `npm view @reseeko/mcp@0.2.1 dist.attestations` shows where a version was built.
 
 **Client timeouts must exceed the requested wait budget.** SDK integration callers use both `timeout` and `maxTotalTimeout` equal to `(max_wait_seconds + 5) * 1000` milliseconds. Do not rely on progress notifications resetting client timeouts. Supply `_meta.progressToken` to receive progress. Cancellation aborts fetch/body reads or sleeps, with no subsequent result or progress. The tested SDK 1.32.2 negotiated protocol 2025-11-25; no newer protocol conformance is claimed.
 

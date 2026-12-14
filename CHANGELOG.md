@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-12-14
+
+- **The shipped lockfile no longer carries development-only packages.** 0.2.0 put the repository lockfile into the archive whole, as `npm-shrinkwrap.json`. npm installs every entry of a dependency's lockfile, so each install of 0.2.0 also downloaded `typescript`, `@types/node` and `undici-types`, which only this repository's build uses and the server never loads. The shipped file now leaves out the entries npm marks `dev`; every other entry is unchanged (`scripts/shrinkwrap.js`, checked in `test/packed.test.js`).
+- **Release workflow.** npm accepted 0.2.0 at once, listed it after five minutes and served the archive after about ten; the workflow waited five and stopped before the MCP Registry step. The wait now lasts up to twenty minutes and requires the archive itself, the publish step does not publish an archive npm already serves, and `registry.yml` lists a published version in the MCP Registry by hand.
+- No change to the server's code, tools, schemas, transports or environment variables.
+
 ## 0.2.0 — 2026-12-14
 
 A hardening release. Two behaviours change, which is why the minor version moves.
